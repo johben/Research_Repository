@@ -1,0 +1,3 @@
+ticker,claim_or_metric,source_name,source_type,publication_date,data_as_of,url,notes
+RSKD,business description,Riskified Investor Relations,Company IR,,,https://ir.riskified.com/,Verify against latest filings
+RSKD,financial statements,SEC EDGAR,Regulatory filing,,,https://www.sec.gov/edgar/search/,Locate latest annual/interim filings
