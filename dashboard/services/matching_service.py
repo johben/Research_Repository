@@ -43,7 +43,11 @@ def build_matching_universe(
             priority_column = f"{column}_priority"
             if priority_column in base.columns:
                 if column in base.columns:
-                    base[column] = base[column].combine_first(base[priority_column])
+                    current = base[column]
+                    missing = current.isna() | current.astype(str).str.strip().str.lower().isin(
+                        ["", "nan", "none", "unranked", "universe - preliminary"]
+                    )
+                    base.loc[missing, column] = base.loc[missing, priority_column]
                 else:
                     base[column] = base[priority_column]
                 base = base.drop(columns=[priority_column])
