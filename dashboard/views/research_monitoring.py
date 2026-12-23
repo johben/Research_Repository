@@ -19,7 +19,7 @@ def render(snapshot:RepositorySnapshot)->None:
             options=["All"]+sorted(sources["Ticker"].astype(str).unique())
             ticker=st.selectbox("Filter source ticker",options)
             if ticker!="All": sources=sources[sources["Ticker"].astype(str)==ticker]
-        st.dataframe(sources,use_container_width=True,hide_index=True)
+        st.dataframe(sources,width='stretch',hide_index=True)
     st.subheader("Coverage & stale research")
     if universe.empty: st.info("Universe unavailable.")
     else:
@@ -29,6 +29,6 @@ def render(snapshot:RepositorySnapshot)->None:
         if review_col:
             dates=pd.to_datetime(data[review_col],errors="coerce")
             data["Review status"]=dates.apply(lambda d:"Missing date" if pd.isna(d) else ("Review due" if (pd.Timestamp.now(tz="UTC").tz_localize(None)-d).days>90 else "Recent"))
-        st.dataframe(data,use_container_width=True,hide_index=True)
+        st.dataframe(data,width='stretch',hide_index=True)
     for label,path in [("Priority research","priority_research.csv"),("Watchlist","watchlist.csv"),("Rejected candidates","rejected.csv")]:
-        with st.expander(label): st.dataframe(snapshot.table(path),use_container_width=True,hide_index=True)
+        with st.expander(label): st.dataframe(snapshot.table(path),width='stretch',hide_index=True)
