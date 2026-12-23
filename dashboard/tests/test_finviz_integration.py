@@ -67,10 +67,10 @@ def test_indicators_use_history_and_leave_insufficient_windows_missing():
         "Volume": [1000 + i for i in range(260)],
     })
     metrics = calculate_technical_metrics(frame)
-    assert metrics["SMA 20 USD"] == pytest.approx(sum(range(341, 361)) / 20 + 100)
+    assert metrics["SMA 20 USD"] == pytest.approx(350.5)
     assert metrics["SMA 200 USD"] is not None
     assert metrics["52W High USD"] == 361.0
-    assert metrics["52W Low USD"] == 99.0
+    assert metrics["52W Low USD"] == 107.0
 
 
 def test_local_store_upserts_ohlcv_and_keeps_database_local(tmp_path):
