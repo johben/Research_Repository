@@ -200,7 +200,9 @@ def render(snapshot: RepositorySnapshot) -> None:
                 for column, metric_name in zip(kpi_cols, key_columns):
                     value = _number(latest.get(metric_name))
                     display = "N/A" if value is None else f"{value:,.2f}"
-                    if "Margin" in metric_name or "Growth" in metric_name:
+                    if "USD M" in metric_name:
+                        display = "N/A" if value is None else f"${value:,.2f}M"
+                    elif "Margin" in metric_name or "Growth" in metric_name:
                         display = _percent(value)
                     with column:
                         st.metric(metric_name.replace(" USD M", ""), display)
