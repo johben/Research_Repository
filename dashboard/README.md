@@ -8,7 +8,7 @@ Read-only local Streamlit application for `johben/Research_Repository`. GitHub r
 - `models/`: domain structures and repository snapshot.
 - `services/`: GitHub access, repository loading, validation, pipeline and scoring logic.
 - `components/`: reusable presentation components.
-- `pages/`: six research modules.
+- `views/`: six research modules. Using `views/` avoids Streamlit's automatic `pages/` navigation, so the app has one consistent sidebar.
 - `tests/`: unit tests for scoring, pipeline filtering and data validation.
 
 ## macOS setup (Fish shell)
@@ -29,7 +29,8 @@ Public repository access needs no token. For a private repository set `GITHUB_TO
 - No scores or catalyst dates are inferred.
 - A final score requires all nine categories, valid 0–5 ratings and canonical weights.
 - GAAP/non-GAAP and weighted-average diluted vs period-end shares are not conflated.
-- The dashboard does not write to repository files.
+- Scoring Matrix supports interactive local assessments and CSV draft export; it does not write to repository files.
+- Pipeline filters and exports the filtered universe; Company Deep Dive presents available profile, thesis, financial and quarterly data; Catalysts & Events filters and sorts recorded events; Research Monitoring surfaces source coverage and review freshness.
 - Schema issues are surfaced rather than silently repaired.
 
 ## Tests
