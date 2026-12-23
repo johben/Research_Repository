@@ -5,7 +5,7 @@ import streamlit as st
 
 from models.repository import RepositorySnapshot
 from services.matching_service import build_matching_universe, filter_matching_universe
-from services.matching_views_service import prepare_financial_history
+from services.matching_views_service import fundamental_chart_mode, prepare_financial_history
 
 
 DISPLAY_COLUMNS = [
@@ -124,12 +124,18 @@ def _render_fundamental_view(snapshot: RepositorySnapshot, tickers: list[str]) -
         )
         chronological_periods = comparable["Fiscal Period"].drop_duplicates().tolist()
         chart_data = chart_data.reindex(chronological_periods)
-        if not chart_data.empty and chart_data.notna().any().any():
-            if len(chart_data.index) == 1:
-                st.bar_chart(chart_data, y_label=metric)
-                st.caption("Single recorded observation; this is not a trend line.")
-            else:
-                st.line_chart(chart_data, y_label=metric)
+        chart_mode = fundamental_chart_mode(chart_data)
+        if chart_mode == "single_observation":
+            ticker = str(chart_data.columns[0])
+            period = str(chart_data.index[0])
+            value = float(chart_data.iloc[0, 0])
+            st.metric(label=f"{ticker} · {metric}", value=f"{value:,.3f}")
+            st.caption(f"{period} · Single recorded observation. A trend cannot be inferred from one data point.")
+        elif chart_mode == "company_comparison":
+            st.bar_chart(chart_data, y_label=metric)
+            st.caption("Companies are compared for the same fiscal period; this is not a time trend.")
+        elif chart_mode == "trend":
+            st.line_chart(chart_data, y_label=metric)
         else:
             st.info("No numeric observations are available for the selected metric and period basis.")
         excluded = len(visible) - len(comparable)
