@@ -49,7 +49,7 @@ def render(snapshot: RepositorySnapshot) -> None:
         _value(profile.get("industry") or row.get("Industry")),
     ])))
 
-    financials = company_rows(snapshot, "financial_metrics.csv", ticker)
+    financials = company_document(snapshot, ticker, "financials.csv")\n    if financials is None:\n        financials = company_rows(snapshot, "financial_metrics.csv", ticker)
     quarterly = company_rows(snapshot, "quarterly_review.csv", ticker)
     catalysts = company_document(snapshot, ticker, "catalysts.csv")
     if catalysts is None:
@@ -62,7 +62,7 @@ def render(snapshot: RepositorySnapshot) -> None:
         elif "Ticker" in sources.columns:
             sources = sources[sources["Ticker"].astype(str).str.upper() == ticker.upper()]
 
-    score_data = score_coverage(snapshot.table("research_scores.csv"), ticker, len(SCORING_WEIGHTS))
+    score_data = score_coverage(snapshot.table("research_scores.csv"), ticker, SCORING_WEIGHTS)
     market_cap = profile.get("market_cap_usd") or row.get("Market Cap USD")
     latest_period = profile.get("latest_reported_period") or (
         financials["Fiscal Period"].iloc[0] if not financials.empty and "Fiscal Period" in financials else None
