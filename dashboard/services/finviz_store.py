@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import pandas as pd
 
 
-DEFAULT_DB_PATH = Path.home() / ".local" / "share" / "next10bagger" / "finviz_market_data.sqlite3"
+DEFAULT_DB_PATH = Path(os.getenv("FINVIZ_DB_PATH", str(Path.home() / ".local" / "share" / "next10bagger" / "finviz_market_data.sqlite3"))).expanduser()
 
 
 class FinvizLocalStore:
