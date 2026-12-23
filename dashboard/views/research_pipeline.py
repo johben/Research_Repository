@@ -21,5 +21,5 @@ def render(snapshot:RepositorySnapshot)->None:
         caps=pd.to_numeric(result["Market Cap USD"].replace("",pd.NA),errors="coerce")
         st.caption(f"Market cap populated: {caps.notna().sum()} / {len(result)}")
     cols=[c for c in ["Ticker","Company","Exchange","Sector","Industry","Research Status","Priority","Market Cap USD","Market Cap As Of","ADV USD","Revenue Growth YoY %","Gross Margin %","FCF Margin %","Last Reviewed"] if c in result]
-    st.dataframe(result[cols],use_container_width=True,hide_index=True)
+    st.dataframe(result[cols],width='stretch',hide_index=True)
     st.download_button("Export filtered pipeline",result.to_csv(index=False).encode("utf-8"),"research_pipeline_filtered.csv","text/csv")
