@@ -107,3 +107,11 @@ def test_optional_liquidity_threshold_is_explicit():
 def test_summary_counts_are_explicit():
     frame = pd.DataFrame({"Eligibility Status": ["Eligible", "Pending", "Ineligible"]})
     assert validation_summary(frame) == {"total": 3, "eligible": 1, "pending": 1, "ineligible": 1}
+
+
+def test_missing_country_of_incorporation_is_informational_only():
+    universe, profiles, market = inputs()
+    profiles.loc[0, "Country of Incorporation"] = ""
+    result = build_issuer_validation(universe.iloc[[0]], profiles.iloc[[0]], market.iloc[[0]], as_of="2026-12-23")
+    assert result.loc[0, "Eligibility Status"] == "Eligible"
+    assert result.loc[0, "Country of Incorporation"] == "N/A"
