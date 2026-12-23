@@ -8,7 +8,10 @@ REQUIRED_COLUMNS={
 "catalysts.csv":{"Ticker","Catalyst"},
 "quarterly_review.csv":{"Ticker","Quarter"},
 "priority_research.csv":{"Ticker","Company"},
-"watchlist.csv":{"Ticker","Company"}}
+"watchlist.csv":{"Ticker","Company"},
+"issuer_profiles.csv":{"Ticker","Legal Name","Exchange","Country of Incorporation","Listing Status","Last Verified","Source URL"},
+"market_data.csv":{"Ticker","Market Cap USD","Market Cap As Of","ADV USD","ADV As Of","Market Data Source URL"},
+}
 
 def validate_tables(tables:dict[str,pd.DataFrame])->list[str]:
     issues=[]
@@ -16,14 +19,14 @@ def validate_tables(tables:dict[str,pd.DataFrame])->list[str]:
         frame=tables.get(path)
         if frame is None:
             issues.append(f"{path}: missing dataset."); continue
-        # An empty scoring ledger is an intentional repository state until
-        # evidence-backed ratings have been entered. Its headers must still
-        # match the schema; other required datasets must contain records.
-        if frame.empty and path != "research_scores.csv":
+        if frame.empty and path not in {"research_scores.csv","issuer_profiles.csv","market_data.csv"}:
             issues.append(f"{path}: missing or empty dataset."); continue
         missing=sorted(required-set(frame.columns))
         if missing:
             issues.append(f"{path}: missing required columns: {', '.join(missing)}.")
+        if "Ticker" in frame and frame["Ticker"].duplicated().any():
+            duplicates=sorted(frame.loc[frame["Ticker"].duplicated(),"Ticker"].astype(str).unique())
+            issues.append(f"{path}: duplicate tickers: {', '.join(duplicates)}.")
     universe=tables.get("universe.csv",pd.DataFrame())
     if "Ticker" in universe and universe["Ticker"].duplicated().any():
         duplicates=sorted(universe.loc[universe["Ticker"].duplicated(),"Ticker"].astype(str).unique())

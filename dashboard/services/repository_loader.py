@@ -13,7 +13,7 @@ from services.validation_service import validate_tables
 DATASETS = (
     "universe.csv", "watchlist.csv", "priority_research.csv", "research_scores.csv",
     "financial_metrics.csv", "technical_metrics.csv", "quarterly_review.csv", "catalysts.csv", "ipo_tracker.csv",
-    "rejected.csv", "sources/source-register.csv",
+    "rejected.csv", "sources/source-register.csv", "issuer_profiles.csv", "market_data.csv",
 )
 COMPANY_CSV_FILES = {"financials.csv", "catalysts.csv", "sources.csv"}
 COMPANY_YAML_FILES = {"company.yaml", "valuation.yaml"}
