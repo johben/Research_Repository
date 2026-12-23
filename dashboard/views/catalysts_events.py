@@ -17,13 +17,13 @@ def render(snapshot:RepositorySnapshot)->None:
             mask=df.astype(str).apply(lambda col:col.str.contains(search,case=False,na=False)).any(axis=1)
             df=df[mask]
         st.metric("Catalyst records",len(df))
-        st.dataframe(df,use_container_width=True,hide_index=True)
+        st.dataframe(df,width='stretch',hide_index=True)
         date_col=next((c for c in df.columns if c.lower() in ("date","event date","expected date","catalyst date")),None)
         if date_col:
             dates=pd.to_datetime(df[date_col],errors="coerce")
             dated=df.loc[dates.notna()].copy(); dated["Parsed date"]=dates[dates.notna()]
-            if not dated.empty: st.subheader("Dated events"); st.dataframe(dated.sort_values("Parsed date"),use_container_width=True,hide_index=True)
+            if not dated.empty: st.subheader("Dated events"); st.dataframe(dated.sort_values("Parsed date"),width='stretch',hide_index=True)
     st.subheader("IPO, lock-up & potential supply")
     if ipo.empty: st.info("No IPO or lock-up events recorded.")
-    else: st.dataframe(ipo,use_container_width=True,hide_index=True)
+    else: st.dataframe(ipo,width='stretch',hide_index=True)
     st.caption("No dates, probabilities or impacts are inferred. Populate them only from verifiable sources.")
