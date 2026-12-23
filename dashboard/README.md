@@ -9,7 +9,7 @@ Read-only local Streamlit application for `johben/Research_Repository`. GitHub r
 - `services/`: GitHub access, repository loading, validation, pipeline and scoring logic.
 - `components/`: reusable presentation components.
 - `views/`: six research modules. Using `views/` avoids Streamlit's automatic `pages/` navigation, so the app has one consistent sidebar.
-- `tests/`: unit tests for scoring, pipeline filtering and data validation.
+- `tests/`: unit tests for scoring, pipeline filtering, data validation and matching-view services.
 
 ## macOS setup (Fish shell)
 ```fish
@@ -31,6 +31,8 @@ Public repository access needs no token. For a private repository set `GITHUB_TO
 - GAAP/non-GAAP and weighted-average diluted vs period-end shares are not conflated.
 - Scoring Matrix supports interactive local assessments and CSV draft export; it does not write to repository files.
 - Pipeline filters and exports the filtered universe; Company Deep Dive presents available profile, thesis, financial and quarterly data; Catalysts & Events filters and sorts recorded events; Research Monitoring surfaces source coverage and review freshness.
+- Matching Companies provides configurable Master View, filing-backed Fundamental View, and a Technical View that remains explicitly unavailable until source-backed technical metrics are added to `technical_metrics.csv`.
+- Fundamental history is filtered to the current matching result set; missing financial observations remain N/A. Technical indicators and prices are never fabricated.
 - Schema issues are surfaced rather than silently repaired.
 
 ## Tests
