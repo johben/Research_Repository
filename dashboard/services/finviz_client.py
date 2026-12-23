@@ -16,6 +16,7 @@ import requests
 SCREENER_URL = "https://elite.finviz.com/export/screener"
 STOCK_EXPORT_URL = "https://elite.finviz.com/export/stock"
 OHLCV_COLUMNS = ["Date", "Open", "High", "Low", "Close", "Volume"]
+_DEFAULT_RATE_LIMITER = None
 
 
 class FinvizError(RuntimeError):
@@ -83,7 +84,13 @@ class FinvizClient:
     ) -> None:
         self.config = config
         self.session = session or requests.Session()
-        self.limiter = limiter or SlidingWindowRateLimiter()
+        global _DEFAULT_RATE_LIMITER
+        if limiter is not None:
+            self.limiter = limiter
+        else:
+            if _DEFAULT_RATE_LIMITER is None:
+                _DEFAULT_RATE_LIMITER = SlidingWindowRateLimiter()
+            self.limiter = _DEFAULT_RATE_LIMITER
 
     def _get_csv(self, endpoint: str, params: dict[str, str]) -> str:
         request_params = {**params, "auth": self.config.token}
