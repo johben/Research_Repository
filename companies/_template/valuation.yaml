@@ -1,0 +1,13 @@
+as_of_date:
+share_price:
+market_cap_usd:
+cash_and_investments_usd:
+debt_usd:
+diluted_shares:
+enterprise_value_usd:
+valuation_multiples: {}
+scenarios:
+  bear: {}
+  base: {}
+  bull: {}
+sources: []
