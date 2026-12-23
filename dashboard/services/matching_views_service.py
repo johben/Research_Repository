@@ -15,7 +15,9 @@ FINANCIAL_NUMERIC_COLUMNS = [
 
 def classify_fiscal_period(value: object) -> tuple[str, int, int]:
     """Classify a fiscal-period label without treating YTD values as quarterly values."""
-    label = str(value or "").strip().upper()
+    if pd.isna(value):
+        return "Other", 0, 0
+    label = str(value).strip().upper()
     quarter = re.search(r"\bQ([1-4])\s*[-/]?\s*(20\d{2})\b", label)
     if quarter:
         return "Quarterly", int(quarter.group(2)), int(quarter.group(1))
