@@ -16,6 +16,44 @@ def _value(value) -> str:
     return str(value)
 
 
+def _number(value):
+    try:
+        number = float(str(value).replace(",", "").strip())
+        return number if pd.notna(number) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _money(value, suffix: str = "") -> str:
+    number = _number(value)
+    if number is None:
+        return "N/A"
+    absolute = abs(number)
+    if absolute >= 1_000_000_000:
+        return f"${number / 1_000_000_000:,.2f}B{suffix}"
+    if absolute >= 1_000_000:
+        return f"${number / 1_000_000:,.2f}M{suffix}"
+    if absolute >= 1_000:
+        return f"${number:,.0f}{suffix}"
+    return f"${number:,.2f}{suffix}"
+
+
+def _percent(value) -> str:
+    number = _number(value)
+    return "N/A" if number is None else f"{number:,.1f}%"
+
+
+def _period_label(value) -> str:
+    text = _value(value)
+    if text == "N/A":
+        return text
+    try:
+        parsed = pd.Period(text, freq="Q")
+        return f"Q{parsed.quarter} {parsed.year}"
+    except (ValueError, TypeError):
+        return text
+
+
 def _table(frame: pd.DataFrame) -> None:
     if frame.empty:
         st.info("No records available. Research coverage is pending.")
@@ -23,7 +61,31 @@ def _table(frame: pd.DataFrame) -> None:
         st.dataframe(frame, width="stretch", hide_index=True)
 
 
+def _inject_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container {padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px;}
+        .company-eyebrow {color:#8492a6; font-size:.82rem; letter-spacing:.08em;
+            text-transform:uppercase; font-weight:650; margin-bottom:.2rem;}
+        .company-subtitle {color:#8492a6; font-size:.94rem; margin-top:-.55rem;}
+        div[data-testid="stMetric"] {background:linear-gradient(145deg,
+            rgba(25,45,75,.055), rgba(20,155,145,.045));
+            border:1px solid rgba(120,140,160,.20); border-radius:12px;
+            padding:14px 16px; min-height:112px;}
+        div[data-testid="stMetricLabel"] p {font-size:.78rem; color:#718096;}
+        div[data-testid="stMetricValue"] {font-size:1.65rem; font-weight:700;}
+        div[data-testid="stTabs"] button {font-weight:600;}
+        div[data-testid="stDataFrame"] {border:1px solid rgba(120,140,160,.18);
+            border-radius:10px; overflow:hidden;}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render(snapshot: RepositorySnapshot) -> None:
+    _inject_styles()
     st.title("Company Deep Dive")
     st.caption("Fundamental research workspace · GitHub is the source of truth")
 
@@ -42,12 +104,14 @@ def render(snapshot: RepositorySnapshot) -> None:
     profile = snapshot.profiles.get(ticker, {})
     name = _value(profile.get("company_name") or row.get("Company") or ticker)
 
+    st.markdown('<div class="company-eyebrow">Selected company</div>', unsafe_allow_html=True)
     st.header(f"{ticker} · {name}")
-    st.caption(" · ".join(filter(None, [
+    subtitle = " · ".join(filter(None, [
         _value(profile.get("exchange") or row.get("Exchange")),
         _value(profile.get("sector") or row.get("Sector")),
         _value(profile.get("industry") or row.get("Industry")),
-    ])))
+    ]))
+    st.markdown(f'<div class="company-subtitle">{subtitle}</div>', unsafe_allow_html=True)
 
     financials = company_document(snapshot, ticker, "financials.csv")
     if financials is None:
@@ -70,13 +134,22 @@ def render(snapshot: RepositorySnapshot) -> None:
         financials["Fiscal Period"].iloc[0] if not financials.empty and "Fiscal Period" in financials else None
     )
     latest = financials.iloc[0].to_dict() if not financials.empty else {}
+    research_status = _value(profile.get("research_status") or row.get("Research Status"))
+    revenue_growth = _percent(latest.get("Revenue Growth YoY %"))
+    gross_margin = _percent(latest.get("Gross Margin %"))
 
+    st.markdown("#### At a glance")
     metrics = st.columns(5)
-    metrics[0].metric("Market cap (USD)", _value(market_cap))
-    metrics[1].metric("Research status", _value(profile.get("research_status") or row.get("Research Status")))
-    metrics[2].metric("Revenue growth", _value(latest.get("Revenue Growth YoY %")))
-    metrics[3].metric("Gross margin", _value(latest.get("Gross Margin %")))
-    metrics[4].metric("Latest period", _value(latest_period))
+    metric_values = [
+        ("Market cap (USD)", _money(market_cap)),
+        ("Research status", research_status),
+        ("Revenue growth", revenue_growth),
+        ("Gross margin", gross_margin),
+        ("Latest period", _period_label(latest_period)),
+    ]
+    for column, (label, value) in zip(metrics, metric_values):
+        with column:
+            st.metric(label, value)
 
     tabs = st.tabs([
         "Business Overview", "Financial Performance", "Investment Thesis",
@@ -111,20 +184,37 @@ def render(snapshot: RepositorySnapshot) -> None:
         if financials.empty:
             st.info("No financial metrics recorded for this company. Add evidence-backed rows to financial_metrics.csv.")
         else:
-            st.dataframe(financials, width="stretch", hide_index=True)
-            numeric_columns = [
+            chart_columns = [
                 column for column in financials.columns
                 if column not in ("Ticker", "Fiscal Period", "Source URL", "Filing Date", "Data As Of", "GAAP / Non-GAAP", "Notes")
                 and pd.to_numeric(financials[column], errors="coerce").notna().any()
             ]
-            if numeric_columns and "Fiscal Period" in financials.columns:
-                metric = st.selectbox("Metric chart", numeric_columns, key=f"metric_{ticker}")
+            st.markdown("**Key financial indicators**")
+            if chart_columns:
+                preferred = [name for name in [
+                    "Revenue USD M", "Gross Profit USD M", "Adjusted EBITDA USD M",
+                    "Free Cash Flow USD M", "Operating Income USD M", "Net Income USD M",
+                ] if name in chart_columns]
+                key_columns = preferred[:4] or chart_columns[:4]
+                kpi_cols = st.columns(len(key_columns))
+                for column, metric_name in zip(kpi_cols, key_columns):
+                    value = _number(latest.get(metric_name))
+                    display = "N/A" if value is None else f"{value:,.2f}"
+                    if "Margin" in metric_name or "Growth" in metric_name:
+                        display = _percent(value)
+                    with column:
+                        st.metric(metric_name.replace(" USD M", ""), display)
+
+            st.markdown("**Financial history**")
+            st.dataframe(financials, width="stretch", hide_index=True)
+            if chart_columns and "Fiscal Period" in financials.columns:
+                metric = st.selectbox("Trend metric", chart_columns, key=f"metric_{ticker}")
                 chart = financials[["Fiscal Period", metric]].copy()
                 chart[metric] = pd.to_numeric(chart[metric], errors="coerce")
                 chart = chart.dropna(subset=[metric])
                 if not chart.empty:
-                    st.bar_chart(chart.set_index("Fiscal Period")[metric])
-            st.caption("Preserve fiscal period, units, GAAP/non-GAAP basis and share-count definitions. Do not interpret blank values as zero.")
+                    st.line_chart(chart.set_index("Fiscal Period")[metric], height=280)
+            st.caption("Values retain the source dataset's units and accounting basis. Compare periods carefully; YTD and quarterly figures are not interchangeable.")
         st.subheader("Quarterly review")
         _table(quarterly)
 
