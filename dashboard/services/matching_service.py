@@ -29,9 +29,24 @@ def build_matching_universe(
     if not priority.empty and "Ticker" in priority.columns:
         enrich = _clean_columns(priority)
         enrich["Ticker"] = enrich["Ticker"].astype(str).str.strip().str.upper()
-        keep = [c for c in ["Ticker", "Preliminary Rank", "Bull Hypothesis", "Bear Hypothesis", "Key Diligence Question", "Next Action"] if c in enrich.columns]
+        keep = [c for c in [
+            "Ticker", "Company", "Research Status", "Priority", "Sector", "Industry",
+            "Preliminary Rank", "Bull Hypothesis", "Bear Hypothesis",
+            "Key Diligence Question", "Next Action",
+        ] if c in enrich.columns]
         enrich = enrich[keep].drop_duplicates("Ticker", keep="first")
-        base = base.merge(enrich, on="Ticker", how="left", validate="one_to_one")
+        base = base.merge(enrich, on="Ticker", how="left", validate="one_to_one", suffixes=("", "_priority"))
+        # Priority research metadata enriches missing discovery-universe fields.
+        for column in keep:
+            if column == "Ticker":
+                continue
+            priority_column = f"{column}_priority"
+            if priority_column in base.columns:
+                if column in base.columns:
+                    base[column] = base[column].combine_first(base[priority_column])
+                else:
+                    base[column] = base[priority_column]
+                base = base.drop(columns=[priority_column])
 
     score_rows = _clean_columns(scores)
     score_map = {}
