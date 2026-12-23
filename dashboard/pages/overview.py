@@ -22,6 +22,8 @@ def render(snapshot:RepositorySnapshot)->None:
         if not statuses.empty: st.bar_chart(statuses)
     st.subheader("Data coverage")
     render_table(pd.DataFrame({"Dataset":list(snapshot.tables),"Rows":[len(v) for v in snapshot.tables.values()]}))
+    if scores.empty:
+        st.info("Scoring ledger is intentionally empty. Scores will appear after all required categories have evidence-backed ratings; missing evidence is not treated as zero.")
     if snapshot.validation_issues:
         st.warning("Repository data validation reported issues.")
         for issue in snapshot.validation_issues: st.write(f"- {issue}")
