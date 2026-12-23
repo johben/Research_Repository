@@ -1,0 +1,1 @@
+Track IPO date, lock-up, float, insider/sponsor ownership, share classes/voting, warrants, convertibles, follow-ons, PIPEs and registration statements. Verify restrictions individually; no universal 10% institutional ownership cap.
