@@ -1,6 +1,7 @@
 from __future__ import annotations
 from datetime import datetime,timezone
 from io import StringIO
+import os
 import pandas as pd
 import streamlit as st
 import yaml
@@ -19,14 +20,13 @@ class RepositoryLoader:
         s=self.settings
         return _load_snapshot(s.repository,s.branch,s.github_token or "",s.cache_ttl_seconds,s.request_timeout_seconds)
 
-@st.cache_data(show_spinner=False,max_entries=4)
+@st.cache_data(ttl=int(os.getenv("CACHE_TTL_SECONDS","300")),show_spinner=False,max_entries=4)
 def _load_snapshot(repository:str,branch:str,token:str,ttl:int,timeout:int)->RepositorySnapshot:
     client=GitHubClient(repository,branch,token or None,timeout)
     commit=client.get_commit_sha()
     tables={}
     for path in DATASETS:
-        try:
-            tables[path]=pd.read_csv(StringIO(client.get_text(path)),dtype=str,keep_default_na=False)
+        try: tables[path]=pd.read_csv(StringIO(client.get_text(path)),dtype=str,keep_default_na=False)
         except Exception as exc:
             tables[path]=pd.DataFrame()
             if path in {"universe.csv","research_scores.csv"}:
