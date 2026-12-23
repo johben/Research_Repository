@@ -2,6 +2,7 @@ import pandas as pd
 
 from services.matching_views_service import (
     classify_fiscal_period,
+    fundamental_chart_mode,
     prepare_financial_history,
 )
 
@@ -43,3 +44,23 @@ def test_financial_history_sorts_and_labels_period_bases():
     result = prepare_financial_history(source)
     assert result["Fiscal Period"].tolist() == ["Q3 2026", "9M 2026"]
     assert result["Period Type"].tolist() == ["Quarterly", "YTD"]
+
+
+def test_chart_mode_uses_metric_for_a_single_observation():
+    chart = pd.DataFrame({"RSKD": [-14.845]}, index=["9M 2026"])
+    assert fundamental_chart_mode(chart) == "single_observation"
+
+
+def test_chart_mode_uses_bar_comparison_for_one_period_across_companies():
+    chart = pd.DataFrame({"RSKD": [10.0], "AEHR": [12.0]}, index=["Q3 2026"])
+    assert fundamental_chart_mode(chart) == "company_comparison"
+
+
+def test_chart_mode_uses_line_trend_for_multiple_periods():
+    chart = pd.DataFrame({"RSKD": [10.0, 12.0]}, index=["Q2 2026", "Q3 2026"])
+    assert fundamental_chart_mode(chart) == "trend"
+
+
+def test_chart_mode_handles_no_numeric_observations():
+    chart = pd.DataFrame({"RSKD": [float("nan")]}, index=["9M 2026"])
+    assert fundamental_chart_mode(chart) == "empty"
