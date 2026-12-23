@@ -20,23 +20,34 @@ def company_rows(snapshot: RepositorySnapshot, path: str, ticker: str) -> pd.Dat
     return frame[frame["Ticker"].astype(str).str.strip().str.upper() == ticker.upper()].copy()
 
 def company_document(snapshot: RepositorySnapshot, ticker: str, filename: str, default=None):
-    return snapshot.company_documents.get(ticker.upper(), {}).get(filename, default)
+    documents = snapshot.company_documents.get(ticker.upper(), {})
+    return documents.get(filename, default)
 
-def score_coverage(scores: pd.DataFrame, ticker: str, expected_categories: int = 9) -> dict[str, object]:
+def score_coverage(scores: pd.DataFrame, ticker: str, canonical_weights: dict[str, int]) -> dict[str, object]:
     if scores.empty or "Ticker" not in scores.columns:
         return {"completed_categories": 0, "coverage_points": 0, "final_score": None}
     rows = scores[scores["Ticker"].astype(str).str.upper() == ticker.upper()]
-    completed, weighted_total, coverage = 0, 0.0, 0
+    completed_categories = set()
+    weighted_total = 0.0
+    coverage = 0
     for _, row in rows.iterrows():
+        category = str(row.get("Category", "")).strip()
+        if category not in canonical_weights or category in completed_categories:
+            continue
         try:
             weight = float(row.get("Weight (points)", ""))
             rating = float(row.get("Rating (0-5)", ""))
         except (TypeError, ValueError):
             continue
         evidence = str(row.get("Evidence", "")).strip()
-        if 0 <= rating <= 5 and weight > 0 and evidence:
-            completed += 1
-            coverage += weight
-            weighted_total += rating * weight / 5
-    final = weighted_total if completed == expected_categories and coverage == 100 else None
-    return {"completed_categories": completed, "coverage_points": coverage, "final_score": final}
+        if weight != canonical_weights[category] or not 0 <= rating <= 5 or not evidence:
+            continue
+        completed_categories.add(category)
+        coverage += canonical_weights[category]
+        weighted_total += rating * canonical_weights[category] / 5
+    complete = completed_categories == set(canonical_weights) and coverage == sum(canonical_weights.values()) == 100
+    return {
+        "completed_categories": len(completed_categories),
+        "coverage_points": coverage,
+        "final_score": weighted_total if complete else None,
+    }
