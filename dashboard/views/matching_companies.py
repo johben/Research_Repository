@@ -5,6 +5,7 @@ import streamlit as st
 
 from models.repository import RepositorySnapshot
 from services.matching_service import build_matching_universe, filter_matching_universe
+from services.matching_views_service import prepare_financial_history
 
 
 DISPLAY_COLUMNS = [
@@ -12,6 +13,12 @@ DISPLAY_COLUMNS = [
     "Market Cap USD", "Research Score /100", "Evidence Coverage %",
     "Revenue Growth YoY %", "Gross Margin %", "ADV USD",
     "Research Status", "Priority",
+]
+FINANCIAL_METRICS = [
+    "Revenue USD M", "Revenue Growth YoY %", "Gross Profit USD M",
+    "Gross Margin %", "Operating Income USD M", "Net Income USD M",
+    "Adjusted EBITDA USD M", "Free Cash Flow USD M",
+    "Cash & Investments USD M", "Debt USD M", "SBC USD M", "Diluted Shares M",
 ]
 
 
@@ -24,14 +31,20 @@ def _options(frame: pd.DataFrame, column: str) -> list[str]:
 def _format_display(frame: pd.DataFrame) -> pd.DataFrame:
     result = frame.copy()
     if "Market Cap USD" in result:
-        result["Market Cap"] = result["Market Cap USD"].map(lambda x: "N/A" if pd.isna(x) else f"${x / 1e9:,.2f}B" if x >= 1e9 else f"${x / 1e6:,.1f}M")
+        result["Market Cap"] = result["Market Cap USD"].map(
+            lambda x: "N/A" if pd.isna(x) else f"${x / 1e9:,.2f}B" if x >= 1e9 else f"${x / 1e6:,.1f}M"
+        )
     if "Research Score /100" in result:
-        result["Research Score"] = result["Research Score /100"].map(lambda x: "N/A" if pd.isna(x) else f"{x:.1f}")
+        result["Research Score"] = result["Research Score /100"].map(
+            lambda x: "N/A" if pd.isna(x) else f"{x:.1f}"
+        )
     for col in ["Revenue Growth YoY %", "Gross Margin %"]:
         if col in result:
             result[col] = result[col].map(lambda x: "N/A" if pd.isna(x) else f"{x:.1f}%")
     if "ADV USD" in result:
-        result["ADV USD"] = result["ADV USD"].map(lambda x: "N/A" if pd.isna(x) else f"${x / 1e6:,.2f}M" if x >= 1e6 else f"${x:,.0f}")
+        result["ADV USD"] = result["ADV USD"].map(
+            lambda x: "N/A" if pd.isna(x) else f"${x / 1e6:,.2f}M" if x >= 1e6 else f"${x:,.0f}"
+        )
     columns = [c for c in [
         "Ticker", "Company", "Country", "Exchange", "Sector", "Industry",
         "Market Cap", "Research Score", "Evidence Coverage %",
@@ -39,6 +52,97 @@ def _format_display(frame: pd.DataFrame) -> pd.DataFrame:
         "Research Status", "Priority",
     ] if c in result.columns]
     return result[columns]
+
+
+def _render_master_view(filtered: pd.DataFrame) -> None:
+    st.subheader("Master View")
+    st.caption("Configurable discovery table. Missing values remain N/A and are never ranked as zero.")
+    available = [column for column in DISPLAY_COLUMNS if column in filtered.columns]
+    defaults = [column for column in [
+        "Ticker", "Company", "Sector", "Industry", "Market Cap USD",
+        "Research Score /100", "Revenue Growth YoY %", "Gross Margin %",
+        "Research Status", "Priority",
+    ] if column in available]
+    selected_columns = st.multiselect(
+        "Visible columns", available, default=defaults, key="matching_master_columns"
+    )
+    if not selected_columns:
+        st.info("Select at least one column to display the Master View.")
+    else:
+        shown = filtered[selected_columns].copy()
+        st.dataframe(shown, width="stretch", hide_index=True, height=560)
+        st.download_button(
+            "Export Master View",
+            data=filtered[selected_columns].to_csv(index=False).encode("utf-8"),
+            file_name="matching_companies_master.csv",
+            mime="text/csv",
+            key="export_master_view",
+        )
+
+
+def _render_fundamental_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
+    st.subheader("Fundamental View")
+    metrics = prepare_financial_history(
+        snapshot.table("financial_metrics.csv"), tickers
+    )
+    if metrics.empty:
+        st.info(
+            "No financial statement history is recorded for the companies currently in the result set. "
+            "Add filing-backed rows to financial_metrics.csv to populate this view."
+        )
+        return
+
+    companies = metrics["Ticker"].dropna().astype(str).unique().tolist()
+    selected_tickers = st.multiselect(
+        "Companies", companies, default=companies[:5], max_selections=10,
+        key="fundamental_companies",
+    )
+    visible = metrics[metrics["Ticker"].isin(selected_tickers)].copy()
+    if visible.empty:
+        st.info("Select at least one company with recorded financial metrics.")
+        return
+
+    available_metrics = [column for column in FINANCIAL_METRICS if column in visible.columns]
+    metric = st.selectbox("Financial metric", available_metrics, key="fundamental_metric")
+    chart_data = visible.pivot_table(
+        index="Fiscal Period", columns="Ticker", values=metric, aggfunc="first"
+    )
+    st.caption("Values are shown as recorded in the repository. USD monetary values are in millions unless stated otherwise.")
+    st.dataframe(visible, width="stretch", hide_index=True)
+    if not chart_data.empty and chart_data.notna().any().any():
+        st.line_chart(chart_data, y_label=metric)
+    else:
+        st.info("No numeric observations are available for the selected metric.")
+    st.download_button(
+        "Export fundamental history",
+        data=visible.to_csv(index=False).encode("utf-8"),
+        file_name="matching_companies_fundamentals.csv",
+        mime="text/csv",
+        key="export_fundamental_view",
+    )
+
+
+def _render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
+    st.subheader("Technical View")
+    technical = snapshot.table("technical_metrics.csv")
+    if technical.empty:
+        st.info(
+            "Technical data is not yet available in this repository. This view will activate "
+            "when technical_metrics.csv contains source-backed observations; no prices or indicators "
+            "are fabricated or inferred."
+        )
+        st.markdown(
+            "**Planned coverage:** price and as-of date, SMA 50/200, EMA 8/21, RSI 14, "
+            "ATR 14, relative volume, average dollar volume and 52-week range."
+        )
+        st.caption(f"Current result set: {len(tickers)} companies. Technical coverage: 0 recorded rows.")
+        return
+
+    if "Ticker" not in technical.columns:
+        st.warning("technical_metrics.csv is present but does not contain the required Ticker column.")
+        return
+    selected = technical[technical["Ticker"].astype(str).isin(tickers)]
+    st.dataframe(selected, width="stretch", hide_index=True)
 
 
 def render(snapshot: RepositorySnapshot) -> None:
@@ -56,9 +160,10 @@ def render(snapshot: RepositorySnapshot) -> None:
 
     complete_scores = int(frame.get("Score Complete", pd.Series(dtype=bool)).fillna(False).sum())
     populated_caps = int(frame.get("Market Cap USD", pd.Series(dtype=float)).notna().sum())
+    high_priority = int(frame.get("Priority", pd.Series(dtype=str)).eq("High").sum())
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Companies in universe", f"{len(frame):,}")
-    k2.metric("Priority research", int(frame.get("Priority", pd.Series(dtype=str)).eq("High").sum()))
+    k2.metric("High-priority companies", high_priority)
     k3.metric("Market caps populated", f"{populated_caps}/{len(frame)}")
     k4.metric("Evidence-complete scores", complete_scores)
 
@@ -92,31 +197,37 @@ def render(snapshot: RepositorySnapshot) -> None:
         st.info("No companies match the selected filters.")
         return
 
-    sort_col = st.selectbox("Sort by", [c for c in [
+    sort_columns = [c for c in [
         "Ticker", "Company", "Market Cap USD", "Research Score /100",
         "Evidence Coverage %", "Revenue Growth YoY %", "ADV USD",
-    ] if c in filtered.columns], index=0)
-    descending = st.toggle("Descending", value=False)
+    ] if c in filtered.columns]
+    c_sort, c_order = st.columns([3, 1])
+    sort_col = c_sort.selectbox("Sort by", sort_columns, index=0)
+    descending = c_order.toggle("Descending", value=False)
     filtered = filtered.sort_values(sort_col, ascending=not descending, na_position="last")
-    shown = _format_display(filtered)
-    st.dataframe(shown, width="stretch", hide_index=True, height=520)
-    st.download_button(
-        "Download filtered companies",
-        data=filtered.to_csv(index=False).encode("utf-8"),
-        file_name="matching_companies.csv",
-        mime="text/csv",
-    )
 
-    st.subheader("Compare companies")
-    ticker_options = filtered["Ticker"].astype(str).tolist()
-    selected = st.multiselect("Select companies to compare", ticker_options, max_selections=5, placeholder="Choose up to five tickers")
-    if selected:
-        compare = filtered[filtered["Ticker"].isin(selected)].copy()
-        compare_cols = [c for c in [
-            "Ticker", "Company", "Sector", "Industry", "Market Cap USD",
-            "Research Score /100", "Evidence Coverage %", "Revenue Growth YoY %",
-            "Gross Margin %", "FCF Margin %", "ADV USD", "Cash Runway Years",
-            "Insider Ownership %", "Institutional Ownership %", "Research Status",
-        ] if c in compare.columns]
-        st.dataframe(compare[compare_cols].set_index("Ticker").T, width="stretch")
-        st.caption("Comparison uses repository values only. Missing fields remain N/A; no external market data is inferred.")
+    master_tab, fundamental_tab, technical_tab = st.tabs(
+        ["Master View", "Fundamental View", "Technical View"]
+    )
+    with master_tab:
+        _render_master_view(filtered)
+        st.subheader("Compare companies")
+        ticker_options = filtered["Ticker"].astype(str).tolist()
+        selected = st.multiselect(
+            "Select companies to compare", ticker_options, max_selections=5,
+            placeholder="Choose up to five tickers", key="master_compare_tickers",
+        )
+        if selected:
+            compare = filtered[filtered["Ticker"].isin(selected)].copy()
+            compare_cols = [c for c in [
+                "Ticker", "Company", "Sector", "Industry", "Market Cap USD",
+                "Research Score /100", "Evidence Coverage %", "Revenue Growth YoY %",
+                "Gross Margin %", "FCF Margin %", "ADV USD", "Cash Runway Years",
+                "Insider Ownership %", "Institutional Ownership %", "Research Status",
+            ] if c in compare.columns]
+            st.dataframe(compare[compare_cols].set_index("Ticker").T, width="stretch")
+            st.caption("Comparison uses repository values only. Missing fields remain N/A.")
+    with fundamental_tab:
+        _render_fundamental_view(snapshot, filtered["Ticker"].astype(str).tolist())
+    with technical_tab:
+        _render_technical_view(snapshot, filtered["Ticker"].astype(str).tolist())
