@@ -17,7 +17,7 @@ def render(snapshot:RepositorySnapshot)->None:
     with right: st.subheader("Research status"); st.bar_chart(statuses)
     st.subheader("Dataset coverage")
     coverage=pd.DataFrame([{"Dataset":k,"Rows":len(v),"Status":"Empty by design" if k=="research_scores.csv" and v.empty else ("Empty" if v.empty else "Loaded")} for k,v in snapshot.tables.items()])
-    st.dataframe(coverage,use_container_width=True,hide_index=True)
+    st.dataframe(coverage,width='stretch',hide_index=True)
     if scores.empty: st.info("Scoring ledger is intentionally empty until evidence-backed assessments are published.")
     if snapshot.validation_issues:
         st.warning("Repository validation issues")
