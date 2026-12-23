@@ -31,7 +31,7 @@ def render(snapshot:RepositorySnapshot)->None:
         df=company_rows(snapshot,"financial_metrics.csv",ticker)
         if df.empty: st.info("No financial metrics recorded for this company.")
         else:
-            st.dataframe(df,use_container_width=True,hide_index=True)
+            st.dataframe(df,width='stretch',hide_index=True)
             numeric=[c for c in df.columns if c not in ("Ticker","Fiscal Period","Source URL")]
             selected=st.selectbox("Metric to chart",numeric) if numeric else None
             if selected:
@@ -42,9 +42,9 @@ def render(snapshot:RepositorySnapshot)->None:
     with tabs[2]:
         review=company_rows(snapshot,"quarterly_review.csv",ticker)
         if review.empty: st.info("No quarterly review recorded.")
-        else: st.dataframe(review,use_container_width=True,hide_index=True)
+        else: st.dataframe(review,width='stretch',hide_index=True)
     with tabs[3]:
         catalysts=snapshot.table("catalysts.csv")
         if "Ticker" in catalysts: catalysts=catalysts[catalysts["Ticker"].astype(str).str.upper()==ticker.upper()]
         if catalysts.empty: st.info("No catalysts recorded.")
-        else: st.dataframe(catalysts,use_container_width=True,hide_index=True)
+        else: st.dataframe(catalysts,width='stretch',hide_index=True)
