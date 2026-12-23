@@ -26,7 +26,7 @@ def _missing_domains(value: object) -> list[str]:
 
 
 def _queue_presentation(queue: pd.DataFrame) -> pd.DataFrame:
-    """Compact table presentation; preserve full evidence detail in the company panel."""
+    """Compact queue; full evidence detail is shown in the company panel."""
     view = queue.copy()
     view["Missing Domains"] = view["Missing Evidence"].map(
         lambda value: len(_missing_domains(value))
@@ -37,6 +37,44 @@ def _queue_presentation(queue: pd.DataFrame) -> pd.DataFrame:
         "Final Score /100", "Next Action",
     ]
     return view[columns]
+
+
+def _coverage_presentation(queue: pd.DataFrame) -> pd.DataFrame:
+    """Keep the coverage overview scannable; avoid a very wide evidence-list column."""
+    view = queue.copy()
+    view["Missing Domains"] = view["Missing Evidence"].map(
+        lambda value: len(_missing_domains(value))
+    )
+    columns = [
+        "Ticker", "Company", "Research Coverage", "Coverage Domains Complete",
+        "Missing Domains", "Market Cap USD", "Revenue Growth YoY %",
+        "Gross Margin %",
+    ]
+    return view[columns]
+
+
+def _render_domain_detail(selected: pd.Series, key_prefix: str) -> None:
+    missing = _missing_domains(selected.get("Missing Evidence", ""))
+    st.markdown(f"**{selected['Ticker']} · {selected['Company']}**")
+    st.write(f"**Next research action:** {selected.get('Next Action', 'N/A')}")
+    st.caption(
+        f"Evidence coverage: {selected.get('Research Coverage', '0/8')} · "
+        f"{len(missing)} domains still missing."
+    )
+    domain_rows = [
+        {
+            "Evidence domain": domain,
+            "Status": "Missing" if domain in missing else "Recorded",
+        }
+        for domain in COVERAGE_DOMAINS
+    ]
+    st.dataframe(
+        _string_frame(pd.DataFrame(domain_rows)),
+        width="stretch",
+        hide_index=True,
+        height=min(340, 38 * len(domain_rows) + 38),
+        key=f"{key_prefix}_{selected['Ticker']}",
+    )
 
 
 def render(snapshot: RepositorySnapshot) -> None:
@@ -120,24 +158,7 @@ def render(snapshot: RepositorySnapshot) -> None:
                 key="intelligence_queue_detail_ticker",
             )
             selected = filtered[filtered["Ticker"] == selected_ticker].iloc[0]
-            missing = _missing_domains(selected["Missing Evidence"])
-            st.markdown(f"**{selected_ticker} · {selected['Company']}**")
-            st.write(f"**Next research action:** {selected['Next Action']}")
-            st.caption(
-                f"Evidence coverage: {selected['Research Coverage']} · "
-                f"{len(missing)} domains still missing."
-            )
-            domain_rows = [
-                {"Evidence domain": domain,
-                 "Status": "Missing" if domain in missing else "Recorded"}
-                for domain in COVERAGE_DOMAINS
-            ]
-            st.dataframe(
-                _string_frame(pd.DataFrame(domain_rows)),
-                width="stretch",
-                hide_index=True,
-                height= min(340, 38 * len(domain_rows) + 38),
-            )
+            _render_domain_detail(selected, "queue_domain_detail")
 
     with tabs[1]:
         st.subheader("Research coverage")
@@ -145,16 +166,31 @@ def render(snapshot: RepositorySnapshot) -> None:
             "Coverage is a completeness indicator only. A domain is counted when "
             "the relevant repository ledger contains a usable record."
         )
-        coverage_cols = [
-            "Ticker", "Company", "Research Coverage", "Coverage Domains Complete",
-            "Missing Evidence", "Market Cap USD", "Revenue Growth YoY %", "Gross Margin %",
-        ]
+        coverage = _coverage_presentation(queue)
         st.dataframe(
-            _string_frame(queue[coverage_cols]),
+            _string_frame(coverage),
             width="stretch",
             hide_index=True,
             height=520,
         )
+        st.download_button(
+            "Export coverage",
+            queue.to_csv(index=False).encode("utf-8"),
+            "research_coverage.csv",
+            "text/csv",
+        )
+        st.divider()
+        st.subheader("Company evidence detail")
+        coverage_options = queue["Ticker"].astype(str).tolist()
+        default_coverage_ticker = "RSKD" if "RSKD" in coverage_options else coverage_options[0]
+        coverage_ticker = st.selectbox(
+            "Inspect coverage by company",
+            coverage_options,
+            index=coverage_options.index(default_coverage_ticker),
+            key="intelligence_coverage_detail_ticker",
+        )
+        coverage_selected = queue[queue["Ticker"] == coverage_ticker].iloc[0]
+        _render_domain_detail(coverage_selected, "coverage_domain_detail")
 
     with tabs[2]:
         st.subheader("Company comparison")
