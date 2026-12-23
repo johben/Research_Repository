@@ -42,6 +42,6 @@ def render(snapshot:RepositorySnapshot)->None:
     st.subheader("Repository scoring ledger")
     if scores.empty: st.info("No published scoring records yet.")
     else:
-        st.dataframe(score_summary(scores),use_container_width=True,hide_index=True)
+        st.dataframe(score_summary(scores),width='stretch',hide_index=True)
     st.subheader("Canonical weights")
-    st.dataframe(pd.DataFrame([{"Category":k,"Weight":v} for k,v in SCORING_WEIGHTS.items()]),use_container_width=True,hide_index=True)
+    st.dataframe(pd.DataFrame([{"Category":k,"Weight":v} for k,v in SCORING_WEIGHTS.items()]),width='stretch',hide_index=True)
