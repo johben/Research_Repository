@@ -49,7 +49,9 @@ def render(snapshot: RepositorySnapshot) -> None:
         _value(profile.get("industry") or row.get("Industry")),
     ])))
 
-    financials = company_document(snapshot, ticker, "financials.csv")\n    if financials is None:\n        financials = company_rows(snapshot, "financial_metrics.csv", ticker)
+    financials = company_document(snapshot, ticker, "financials.csv")
+    if financials is None:
+        financials = company_rows(snapshot, "financial_metrics.csv", ticker)
     quarterly = company_rows(snapshot, "quarterly_review.csv", ticker)
     catalysts = company_document(snapshot, ticker, "catalysts.csv")
     if catalysts is None:
