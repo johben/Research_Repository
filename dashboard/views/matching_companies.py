@@ -70,6 +70,8 @@ def _render_master_view(filtered: pd.DataFrame) -> None:
         st.info("Select at least one column to display the Master View.")
     else:
         shown = filtered[selected_columns].copy()
+        # Render missing values explicitly while keeping exported CSV fields genuinely blank.
+        shown = shown.astype(object).where(pd.notna(shown), "N/A")
         st.dataframe(shown, width="stretch", hide_index=True, height=560)
         st.download_button(
             "Export Master View",
@@ -104,15 +106,33 @@ def _render_fundamental_view(snapshot: RepositorySnapshot, tickers: list[str]) -
 
     available_metrics = [column for column in FINANCIAL_METRICS if column in visible.columns]
     metric = st.selectbox("Financial metric", available_metrics, key="fundamental_metric")
-    chart_data = visible.pivot_table(
-        index="Fiscal Period", columns="Ticker", values=metric, aggfunc="first"
-    )
     st.caption("Values are shown as recorded in the repository. USD monetary values are in millions unless stated otherwise.")
-    st.dataframe(visible, width="stretch", hide_index=True)
-    if not chart_data.empty and chart_data.notna().any().any():
-        st.line_chart(chart_data, y_label=metric)
+    st.dataframe(visible.drop(columns=["_Fiscal Year", "_Period Order"], errors="ignore"), width="stretch", hide_index=True)
+
+    if "Period Type" not in visible.columns:
+        st.warning("Fiscal-period labels could not be classified. The chart is disabled to avoid mixing incomparable periods.")
     else:
-        st.info("No numeric observations are available for the selected metric.")
+        period_types = sorted(visible["Period Type"].dropna().unique().tolist())
+        preferred = "Quarterly" if "Quarterly" in period_types else period_types[0]
+        period_type = st.selectbox(
+            "Comparable period basis", period_types,
+            index=period_types.index(preferred), key="fundamental_period_type",
+        )
+        comparable = visible[visible["Period Type"] == period_type].copy()
+        chart_data = comparable.pivot_table(
+            index="Fiscal Period", columns="Ticker", values=metric, aggfunc="first"
+        )
+        if not chart_data.empty and chart_data.notna().any().any():
+            if len(chart_data.index) == 1:
+                st.bar_chart(chart_data, y_label=metric)
+                st.caption("Single recorded observation; this is not a trend line.")
+            else:
+                st.line_chart(chart_data, y_label=metric)
+        else:
+            st.info("No numeric observations are available for the selected metric and period basis.")
+        excluded = len(visible) - len(comparable)
+        if excluded:
+            st.caption(f"{excluded} observation(s) from other fiscal-period bases are excluded from this chart.")
     st.download_button(
         "Export fundamental history",
         data=visible.to_csv(index=False).encode("utf-8"),
