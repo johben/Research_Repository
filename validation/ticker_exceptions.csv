@@ -1,0 +1,7 @@
+Original Ticker,Disposition,Reason,Action
+ROC,Unresolved,No sufficiently reliable issuer match from shorthand,Confirm full company name and exchange before import
+HTFL,Unresolved,No sufficiently reliable issuer match from shorthand,Confirm full company name and exchange before import
+CARL,Unresolved,No sufficiently reliable issuer match from shorthand,Confirm full company name and exchange before import
+ALMR,Unresolved,No sufficiently reliable issuer match from shorthand,Confirm full company name and exchange before import
+KMTS,Unresolved,No sufficiently reliable issuer match from shorthand,Confirm full company name and exchange before import
+HSDT,Excluded from healthcare screen,Current issuer Solana Company is primarily a digital-asset treasury following corporate pivot; prior medtech identity is stale.,Do not count as medtech; replace with FOCL / EDAP TMS pending eligibility validation.

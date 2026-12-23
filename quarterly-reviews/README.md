@@ -1,0 +1,1 @@
+Quarterly checklist: revenue quality; gross margin; operating leverage; FCF/working capital; retention/concentration; SBC/dilution; guidance; execution; catalysts; thesis breakers; valuation; score coverage; decision and revisit trigger.
