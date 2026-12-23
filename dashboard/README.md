@@ -1,24 +1,36 @@
 # Next 10-Bagger Research Dashboard
 
-Read-only, local Streamlit interface for `johben/Research_Repository`. GitHub remains the source of truth.
+Read-only local Streamlit application for `johben/Research_Repository`. GitHub remains the source of truth.
 
-## macOS quick start
-```bash
+## Architecture
+- `app.py`: application bootstrap and page routing.
+- `config/`: environment settings and canonical scoring weights.
+- `models/`: domain structures and repository snapshot.
+- `services/`: GitHub access, repository loading, validation, pipeline and scoring logic.
+- `components/`: reusable presentation components.
+- `pages/`: six research modules.
+- `tests/`: unit tests for scoring, pipeline filtering and data validation.
+
+## macOS setup (Fish shell)
+```fish
 cd dashboard
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate.fish
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-export GITHUB_REPOSITORY=johben/Research_Repository
-export GITHUB_BRANCH=main
+set -x GITHUB_REPOSITORY johben/Research_Repository
+set -x GITHUB_BRANCH main
 streamlit run app.py
 ```
-Public repository access needs no token. For a private repository set `GITHUB_TOKEN` to a fine-grained token with read-only Contents permission. Optional settings: `CACHE_TTL_SECONDS` (default 300).
+Public repository access needs no token. For a private repository set `GITHUB_TOKEN` to a fine-grained token with read-only Contents permission. Optional: `CACHE_TTL_SECONDS` (default 300), `GITHUB_TIMEOUT_SECONDS` (default 20).
 
-## Modules
-Executive Overview · Research Pipeline · Scoring Matrix · Company Deep Dive · Catalysts & Events · Research Monitoring.
-
-## Integrity rules
-Unknowns stay blank; missing data is never converted to zero. No scores or catalyst dates are inferred. Partial scoring is not presented as a final score. GAAP/non-GAAP and weighted-average diluted vs period-end shares are not conflated. Dashboard never writes to repository files.
+## Data integrity
+- Unknown values remain blank; missing data is never converted to zero.
+- No scores or catalyst dates are inferred.
+- A final score requires all nine categories, valid 0–5 ratings and canonical weights.
+- GAAP/non-GAAP and weighted-average diluted vs period-end shares are not conflated.
+- The dashboard does not write to repository files.
+- Schema issues are surfaced rather than silently repaired.
 
 ## Tests
-`pip install pytest` then `pytest -q`.
+Run `pytest -q` from this directory.
