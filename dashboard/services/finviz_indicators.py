@@ -39,8 +39,10 @@ def calculate_technical_metrics(ohlcv: pd.DataFrame) -> dict[str, float | str | 
     latest = data.iloc[-1]
     last_date = pd.Timestamp(latest["Date"]).date().isoformat()
 
-    def last_or_none(series: pd.Series) -> float | None:
-        value = series.iloc[-1]
+    def last_or_none(value: pd.Series | float) -> float | None:
+        # Rolling/EMA calculations return a Series; 52-week extrema are scalars.
+        if isinstance(value, pd.Series):
+            value = value.iloc[-1]
         return None if pd.isna(value) else float(value)
 
     return {
