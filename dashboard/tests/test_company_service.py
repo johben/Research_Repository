@@ -2,6 +2,7 @@ import pandas as pd
 
 from models.repository import RepositorySnapshot
 from services.company_service import available_tickers, score_coverage
+from config.scoring_weights import SCORING_WEIGHTS
 
 
 def _snapshot():
@@ -20,22 +21,34 @@ def test_available_tickers_includes_entire_universe():
 
 def test_score_coverage_withholds_incomplete_score():
     rows = pd.DataFrame([{
-        "Ticker": "RSKD", "Weight (points)": "15",
-        "Rating (0-5)": "4", "Evidence": "SEC filing URL",
+        "Ticker": "RSKD", "Category": "TAM & Structural Growth",
+        "Weight (points)": "15", "Rating (0-5)": "4", "Evidence": "SEC filing URL",
     }])
-    result = score_coverage(rows, "RSKD")
+    result = score_coverage(rows, "RSKD", SCORING_WEIGHTS)
     assert result["completed_categories"] == 1
     assert result["coverage_points"] == 15
     assert result["final_score"] is None
 
 
 def test_score_coverage_accepts_complete_100_point_evidence():
-    weights = [15, 15, 12, 15, 10, 10, 10, 5, 8]
     rows = pd.DataFrame([
-        {"Ticker": "RSKD", "Weight (points)": str(weight),
+        {"Ticker": "RSKD", "Category": category, "Weight (points)": str(weight),
          "Rating (0-5)": "4", "Evidence": f"source-{index}"}
-        for index, weight in enumerate(weights)
+        for index, (category, weight) in enumerate(SCORING_WEIGHTS.items())
     ])
-    result = score_coverage(rows, "RSKD")
+    result = score_coverage(rows, "RSKD", SCORING_WEIGHTS)
     assert result["coverage_points"] == 100
+    assert result["completed_categories"] == 9
     assert result["final_score"] == 80.0
+
+
+def test_duplicate_categories_cannot_complete_score():
+    rows = pd.DataFrame([
+        {"Ticker": "RSKD", "Category": "TAM & Structural Growth",
+         "Weight (points)": "15", "Rating (0-5)": "4", "Evidence": "source-a"},
+        {"Ticker": "RSKD", "Category": "TAM & Structural Growth",
+         "Weight (points)": "15", "Rating (0-5)": "5", "Evidence": "source-b"},
+    ])
+    result = score_coverage(rows, "RSKD", SCORING_WEIGHTS)
+    assert result["completed_categories"] == 1
+    assert result["final_score"] is None
