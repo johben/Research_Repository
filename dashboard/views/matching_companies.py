@@ -78,6 +78,7 @@ def render(snapshot: RepositorySnapshot) -> None:
         else:
             cap_range = None
 
+    st.caption("Active filters are combined with AND logic. Clear a filter if it conflicts with your search.")
     filtered = filter_matching_universe(
         frame, query=query, sectors=sectors, exchanges=exchanges,
         statuses=statuses, priorities=priorities,
