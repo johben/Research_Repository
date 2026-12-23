@@ -122,6 +122,8 @@ def _render_fundamental_view(snapshot: RepositorySnapshot, tickers: list[str]) -
         chart_data = comparable.pivot_table(
             index="Fiscal Period", columns="Ticker", values=metric, aggfunc="first"
         )
+        chronological_periods = comparable["Fiscal Period"].drop_duplicates().tolist()
+        chart_data = chart_data.reindex(chronological_periods)
         if not chart_data.empty and chart_data.notna().any().any():
             if len(chart_data.index) == 1:
                 st.bar_chart(chart_data, y_label=metric)
