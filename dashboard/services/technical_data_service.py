@@ -19,24 +19,33 @@ REQUIRED_COLUMNS = ["Ticker", "Price As Of", "Technical Source URL", "Technical 
 
 
 def prepare_technical_data(frame: pd.DataFrame, tickers: list[str] | None = None) -> pd.DataFrame:
-    """Normalize the repository ledger; do not calculate or backfill indicators."""
+    """Normalize the ledger to its canonical schema without calculating missing metrics."""
     if frame.empty:
         return pd.DataFrame(columns=TECHNICAL_COLUMNS)
+
     result = frame.copy()
-    result.columns = [str(column).replace("\ufeff", "").strip() for column in result.columns]
+    result.columns = [str(column).replace("\\ufeff", "").strip() for column in result.columns]
+    # Always expose the complete canonical schema. Missing fields are NA, never zero.
     if "Ticker" not in result.columns:
         return pd.DataFrame(columns=TECHNICAL_COLUMNS)
-    result["Ticker"] = result["Ticker"].astype(str).str.strip().str.upper()
+    for column in TECHNICAL_COLUMNS:
+        if column not in result.columns:
+            result[column] = pd.NA
+    result = result.reindex(columns=TECHNICAL_COLUMNS)
+
+    result["Ticker"] = result["Ticker"].fillna("").astype(str).str.strip().str.upper()
     if tickers is not None:
         wanted = {str(t).strip().upper() for t in tickers}
         result = result[result["Ticker"].isin(wanted)].copy()
+
     for column in NUMERIC_COLUMNS:
-        if column in result.columns:
-            values = result[column].astype(str).str.replace(",", "", regex=False).str.replace("$", "", regex=False)
-            result[column] = pd.to_numeric(values.replace({"": pd.NA, "nan": pd.NA, "None": pd.NA}), errors="coerce")
+        values = (
+            result[column].astype("string").str.replace(",", "", regex=False)
+            .str.replace("$", "", regex=False)
+        )
+        result[column] = pd.to_numeric(values, errors="coerce")
     for column in ["Price As Of", "Verified At"]:
-        if column in result.columns:
-            result[column] = pd.to_datetime(result[column], errors="coerce").dt.date
+        result[column] = pd.to_datetime(result[column], errors="coerce").dt.date
     return result.reset_index(drop=True)
 
 
@@ -45,38 +54,44 @@ def validate_technical_data(frame: pd.DataFrame, as_of: date | None = None, stal
     if frame.empty:
         return []
     issues: list[str] = []
-    missing = [column for column in REQUIRED_COLUMNS if column not in frame.columns]
+    normalized_columns = [str(column).replace("\\ufeff", "").strip() for column in frame.columns]
+    missing = [column for column in REQUIRED_COLUMNS if column not in normalized_columns]
     if missing:
         return [f"technical_metrics.csv: missing required columns: {', '.join(missing)}"]
+
     data = prepare_technical_data(frame)
     if data["Ticker"].eq("").any():
         issues.append("Technical ledger contains blank ticker values.")
     if data.duplicated(["Ticker", "Price As Of"], keep=False).any():
         issues.append("Technical ledger contains duplicate ticker and Price As Of observations.")
+
     today = as_of or date.today()
     dates = pd.to_datetime(data["Price As Of"], errors="coerce")
     if dates.isna().any():
         issues.append("Technical ledger contains missing or invalid Price As Of dates.")
     elif ((pd.Timestamp(today) - dates).dt.days > stale_after_days).any():
         issues.append(f"Technical ledger contains observations older than {stale_after_days} calendar days.")
-    if data["Technical Source URL"].astype(str).str.strip().eq("").any():
+    if data["Technical Source URL"].astype("string").fillna("").str.strip().eq("").any():
         issues.append("Technical ledger contains observations without a source URL.")
-    if data["Technical Source Type"].astype(str).str.strip().eq("").any():
+    if data["Technical Source Type"].astype("string").fillna("").str.strip().eq("").any():
         issues.append("Technical ledger contains observations without a source type.")
-    if "RSI 14" in data and data["RSI 14"].dropna().pipe(lambda s: (~s.between(0, 100)).any()):
+    if data["RSI 14"].dropna().pipe(lambda values: (~values.between(0, 100)).any()):
         issues.append("RSI 14 contains values outside the valid 0–100 range.")
     for column in ["Price USD", "ATR 14 USD", "Average Dollar Volume USD", "Relative Volume"]:
-        if column in data and data[column].dropna().lt(0).any():
+        if data[column].dropna().lt(0).any():
             issues.append(f"{column} contains negative values.")
-    if {"52W High USD", "52W Low USD"}.issubset(data.columns):
-        both = data[["52W High USD", "52W Low USD"]].dropna()
-        if (both["52W High USD"] < both["52W Low USD"]).any():
-            issues.append("52W High USD is below 52W Low USD.")
+    both = data[["52W High USD", "52W Low USD"]].dropna()
+    if (both["52W High USD"] < both["52W Low USD"]).any():
+        issues.append("52W High USD is below 52W Low USD.")
     return issues
 
 
 def technical_coverage(frame: pd.DataFrame, tickers: list[str]) -> dict[str, int]:
     normalized = prepare_technical_data(frame, tickers)
     recorded = int(normalized["Ticker"].nunique()) if not normalized.empty else 0
-    return {"companies": len(set(t.upper() for t in tickers)), "with_observations": recorded,
-            "without_observations": max(0, len(set(t.upper() for t in tickers)) - recorded)}
+    company_count = len({str(t).strip().upper() for t in tickers})
+    return {
+        "companies": company_count,
+        "with_observations": recorded,
+        "without_observations": max(0, company_count - recorded),
+    }
