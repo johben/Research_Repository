@@ -14,7 +14,7 @@ with st.sidebar:
     st.divider()
     st.caption(f"Repository: {settings.repository}")
     st.caption(f"Branch: {settings.branch}")
-    if st.button("↻ Refresh repository data",use_container_width=True):
+    if st.button("↻ Refresh repository data",width='stretch'):
         RepositoryLoader.clear_cache(); st.rerun()
 try:
     snapshot=RepositoryLoader(settings).load()
