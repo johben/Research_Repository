@@ -70,8 +70,15 @@ def _render_master_view(filtered: pd.DataFrame) -> None:
         st.info("Select at least one column to display the Master View.")
     else:
         shown = filtered[selected_columns].copy()
-        # Render missing values explicitly while keeping exported CSV fields genuinely blank.
-        shown = shown.astype(object).where(pd.notna(shown), "N/A")
+        # Normalize mixed object columns before Streamlit converts the frame to Arrow.
+        # Keep fully populated numeric columns numeric; display missing values as N/A.
+        for column in shown.columns:
+            series = shown[column]
+            if pd.api.types.is_numeric_dtype(series.dtype) and not series.isna().any():
+                continue
+            shown[column] = series.map(
+                lambda value: "N/A" if pd.isna(value) else str(value)
+            ).astype("string")
         st.dataframe(shown, width="stretch", hide_index=True, height=560)
         st.download_button(
             "Export Master View",
