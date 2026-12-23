@@ -74,3 +74,14 @@ def prepare_financial_history(
             kind="stable",
         ).reset_index(drop=True)
     return result
+
+
+def fundamental_chart_mode(chart_data: pd.DataFrame) -> str:
+    """Choose a truthful visual for the amount and shape of comparable observations."""
+    if chart_data.empty or not chart_data.notna().any().any():
+        return "empty"
+    if int(chart_data.notna().sum().sum()) == 1:
+        return "single_observation"
+    if len(chart_data.index) == 1:
+        return "company_comparison"
+    return "trend"
