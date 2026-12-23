@@ -12,6 +12,7 @@ def test_build_matching_universe_preserves_discovery_rows_and_enriches_priority(
     result = build_matching_universe(universe, priority, pd.DataFrame())
     assert set(result["Ticker"]) == {"AEHR", "RSKD"}
     assert result.loc[result["Ticker"] == "RSKD", "Priority"].iloc[0] == "High"
+    assert result.loc[result["Ticker"] == "RSKD", "Preliminary Rank"].iloc[0] == "1"
     assert pd.isna(result.loc[result["Ticker"] == "AEHR", "Market Cap USD"].iloc[0])
 
 
