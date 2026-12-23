@@ -31,8 +31,7 @@ SQLite is stored outside the Git working tree by default:
 
 `~/.local/share/next10bagger/finviz_market_data.sqlite3`
 
-Override with `FINVIZ_DB_PATH` only in the caller when constructing
-`FinvizLocalStore(db_path=...)`. The database contains screener snapshots,
+Override the location with the `FINVIZ_DB_PATH` environment variable. The database contains screener snapshots,
 daily OHLCV, and derived technical metrics. It is not automatically synchronized
 to GitHub or written into `technical_metrics.csv`.
 
@@ -58,11 +57,21 @@ all client calls. HTTP 429 responses honor `Retry-After`; transient 5xx response
 use bounded exponential backoff. Universe refresh is sequential and records
 per-ticker failures without aborting the remaining symbols.
 
-Instantiate `FinvizClient(FinvizConfig.from_env())`, then
-`FinvizPipeline(client, FinvizLocalStore())`. Call `refresh_screener()` to persist
-a local screener snapshot and retrieve tickers; call `refresh_universe(tickers)`
-to retrieve history and calculate metrics. Start with a small pilot before running
-the full universe.
+Use the CLI from `dashboard/` after activating the virtual environment:
+
+```fish
+python scripts/finviz_sync.py --screener
+python scripts/finviz_sync.py --tickers MSFT NVDA
+```
+
+The first command stores a screener snapshot and prints the matched ticker count.
+The second fetches daily history for only the explicitly supplied tickers, stores it
+locally, and calculates metrics. Screener results never trigger a bulk history job
+implicitly. Start with a small pilot before running the full universe.
+
+For programmatic use, instantiate `FinvizClient(FinvizConfig.from_env())`, then
+`FinvizPipeline(client, FinvizLocalStore())`. Use `refresh_screener()` and
+`refresh_universe(tickers)` to execute the same operations.
 
 ## Tests
 
