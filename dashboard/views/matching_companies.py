@@ -158,26 +158,8 @@ def _render_fundamental_view(snapshot: RepositorySnapshot, tickers: list[str]) -
 
 
 def _render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
-    st.subheader("Technical View")
-    technical = snapshot.table("technical_metrics.csv")
-    if technical.empty:
-        st.info(
-            "Technical data is not yet available in this repository. This view will activate "
-            "when technical_metrics.csv contains source-backed observations; no prices or indicators "
-            "are fabricated or inferred."
-        )
-        st.markdown(
-            "**Planned coverage:** price and as-of date, SMA 50/200, EMA 8/21, RSI 14, "
-            "ATR 14, relative volume, average dollar volume and 52-week range."
-        )
-        st.caption(f"Current result set: {len(tickers)} companies. Technical coverage: 0 recorded rows.")
-        return
-
-    if "Ticker" not in technical.columns:
-        st.warning("technical_metrics.csv is present but does not contain the required Ticker column.")
-        return
-    selected = technical[technical["Ticker"].astype(str).isin(tickers)]
-    st.dataframe(selected, width="stretch", hide_index=True)
+    from views.technical_view import render_technical_view
+    render_technical_view(snapshot, tickers)
 
 
 def render(snapshot: RepositorySnapshot) -> None:
