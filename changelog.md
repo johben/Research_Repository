@@ -12,3 +12,9 @@
 - Added scoring coverage logic and structured review files.
 ## Original baseline
 Original ZIP contained one universe record: RSKD.
+
+## 2026-12-23 — Audit fixes v2 (branch: audit/fixes-v2)
+- Synchronized `watchlist.csv` with `universe.csv`: replaced stale HSDT row with FOCL, retained as preliminary pending issuer/ticker/listing/eligibility verification.
+- Completed RSKD Q3 and 9M 2026 FCF, SBC and non-GAAP diluted weighted-average share fields from the company earnings release / Exhibit 99.1.
+- Updated quarterly review and source register with primary-source references and units.
+- No final research score assigned; period-end share count / dual-class conversion reconciliation remains open.
