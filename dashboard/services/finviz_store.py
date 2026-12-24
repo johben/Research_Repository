@@ -132,6 +132,25 @@ class FinvizLocalStore:
             columns=["Ticker", "Date", "Open", "High", "Low", "Close", "Volume"],
         )
 
+    def load_ohlcv_universe(self, tickers: list[str] | None = None) -> pd.DataFrame:
+        """Load locally stored daily OHLCV for one or more symbols."""
+        query = "SELECT ticker AS Ticker, trade_date AS Date, open AS Open, high AS High, low AS Low, close AS Close, volume AS Volume FROM ohlcv_daily"
+        params: tuple[object, ...] = ()
+        if tickers is not None:
+            symbols = list(dict.fromkeys(str(ticker).strip().upper() for ticker in tickers))
+            if not symbols:
+                return pd.DataFrame(columns=["Ticker", "Date", "Open", "High", "Low", "Close", "Volume"])
+            placeholders = ",".join("?" for _ in symbols)
+            query += f" WHERE ticker IN ({placeholders})"
+            params = tuple(symbols)
+        query += " ORDER BY ticker, trade_date"
+        with self._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+        return pd.DataFrame.from_records(
+            [dict(row) for row in rows],
+            columns=["Ticker", "Date", "Open", "High", "Low", "Close", "Volume"],
+        )
+
     def load_technical_metrics(self, tickers: list[str] | None = None) -> pd.DataFrame:
         """Load locally calculated, source-attributed technical observations."""
         query = (
