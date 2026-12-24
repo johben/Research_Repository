@@ -3,7 +3,8 @@ import pytest
 
 from services.technical_scanner import build_technical_scanner, filter_scanner
 from services.technical_signals import detect_unusual_activity
-from services.technical_charts import normalized_performance
+from services.technical_charts import normalized_performance, price_technical_figure
+from services.finviz_indicators import calculate_technical_metrics
 
 
 def test_scanner_classifies_above_sma200_without_missing_as_bearish():
@@ -66,8 +67,29 @@ def test_local_store_loads_universe_history(tmp_path):
     }])
     store.save_ohlcv("AAA", frame, "local-test")
     store.save_ohlcv("BBB", frame.assign(Close=21.0), "local-test")
-
     loaded = store.load_ohlcv_universe(["AAA"])
-
     assert loaded["Ticker"].unique().tolist() == ["AAA"]
     assert loaded.iloc[0]["Close"] == 11.0
+
+
+def test_chart_calculates_sma200_before_applying_visible_window():
+    rows = []
+    dates = pd.date_range("2025-01-01", periods=400, freq="B")
+    for i, day in enumerate(dates):
+        close = 100 + i * 0.1
+        rows.append({"Ticker":"AAA","Date":day,"Open":close,"High":close+1,"Low":close-1,"Close":close,"Volume":1000})
+    figure = price_technical_figure(pd.DataFrame(rows), "AAA", sessions=252)
+    sma200 = next(trace for trace in figure.data if trace.name == "SMA 200")
+    assert len(sma200.y) == 252
+    assert pd.notna(sma200.y[0])
+    assert len(figure.data[0].x) == 252
+
+
+def test_relative_volume_is_latest_volume_over_prior_20_session_average():
+    rows = []
+    dates = pd.date_range("2025-01-01", periods=21, freq="B")
+    for i, day in enumerate(dates):
+        volume = 3000 if i == 20 else 1000
+        rows.append({"Date":day,"Open":10,"High":11,"Low":9,"Close":10,"Volume":volume})
+    metrics = calculate_technical_metrics(pd.DataFrame(rows))
+    assert metrics["Relative Volume"] == pytest.approx(3.0)
