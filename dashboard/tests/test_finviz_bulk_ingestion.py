@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import sqlite3
+
 import pandas as pd
 import pytest
 
+from services.finviz_client import FinvizTickerNotFoundError
 from services.finviz_bulk_ingestion import (
     FinvizBulkIngestion,
     UniverseIngestionError,
@@ -75,7 +78,7 @@ def test_ingestion_skips_successful_symbols_after_resume(tmp_path):
     assert [item["status"] for item in first] == ["success", "success"]
     assert [item["status"] for item in second] == ["skipped", "skipped"]
     assert pipeline.calls == ["MSFT", "NVDA"]
-    assert ingestion.summary() == {"running": 0, "success": 2, "failed": 0}
+    assert ingestion.summary() == {"running": 0, "success": 2, "failed": 0, "unavailable": 0}
 
 
 def test_ingestion_retries_failed_symbols_only_when_requested(tmp_path):
@@ -107,3 +110,82 @@ def test_ingestion_limit_and_force_refresh(tmp_path):
     assert forced[0]["status"] == "success"
     assert pipeline.calls == ["MSFT", "MSFT"]
     assert ingestion.checkpoint("MSFT")["attempts"] == 2
+
+
+
+def test_existing_checkpoint_table_migrates_without_losing_rows(tmp_path):
+    path = tmp_path / "market.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE ingestion_checkpoints (
+                ticker TEXT PRIMARY KEY,
+                status TEXT NOT NULL CHECK(status IN ('running', 'success', 'failed')),
+                attempts INTEGER NOT NULL DEFAULT 0,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                history_rows INTEGER,
+                first_date TEXT,
+                last_date TEXT,
+                error_type TEXT,
+                error_message TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO ingestion_checkpoints
+                (ticker, status, attempts, started_at, history_rows, first_date, last_date)
+            VALUES ('MSFT', 'success', 2, '2026-12-24T00:00:00+00:00', 100, '2020-01-01', '2026-12-24')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO ingestion_checkpoints
+                (ticker, status, attempts, started_at, error_type)
+            VALUES ('VRME', 'failed', 1, '2026-12-24T00:00:00+00:00', 'FinvizError')
+            """
+        )
+
+    store = FinvizLocalStore(path)
+    ingestion = FinvizBulkIngestion(FakePipeline(store), path)
+
+    assert ingestion.checkpoint("MSFT")["status"] == "success"
+    assert ingestion.checkpoint("MSFT")["attempts"] == 2
+    assert ingestion.checkpoint("MSFT")["history_rows"] == 100
+    assert ingestion.checkpoint("VRME")["status"] == "failed"
+    assert ingestion.summary() == {"running": 0, "success": 1, "failed": 1, "unavailable": 0}
+
+
+def test_unavailable_symbols_are_checkpointed_and_skipped_until_requested(tmp_path):
+    store = FinvizLocalStore(tmp_path / "market.sqlite3")
+    pipeline = FakePipeline(store)
+    pipeline.refresh_ticker = lambda ticker: (_ for _ in ()).throw(
+        FinvizTickerNotFoundError("Finviz does not recognize the requested ticker.")
+    )
+    ingestion = FinvizBulkIngestion(pipeline, store.db_path)
+
+    first = ingestion.run(["VRME"])
+    skipped = ingestion.run(["VRME"])
+    retried = ingestion.run(["VRME"], retry_unavailable=True)
+
+    assert first[0]["status"] == "unavailable"
+    assert skipped[0]["reason"] == "previously_unavailable"
+    assert retried[0]["status"] == "unavailable"
+    assert ingestion.checkpoint("VRME")["attempts"] == 2
+    assert ingestion.summary() == {"running": 0, "success": 0, "failed": 0, "unavailable": 1}
+
+
+def test_force_retries_unavailable_symbols(tmp_path):
+    store = FinvizLocalStore(tmp_path / "market.sqlite3")
+    pipeline = FakePipeline(store)
+    pipeline.refresh_ticker = lambda ticker: (_ for _ in ()).throw(
+        FinvizTickerNotFoundError("Finviz does not recognize the requested ticker.")
+    )
+    ingestion = FinvizBulkIngestion(pipeline, store.db_path)
+
+    ingestion.run(["AXDX"])
+    forced = ingestion.run(["AXDX"], force=True)
+
+    assert forced[0]["status"] == "unavailable"
+    assert ingestion.checkpoint("AXDX")["attempts"] == 2
