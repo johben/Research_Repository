@@ -36,7 +36,7 @@ def _render_scanner(technical: pd.DataFrame) -> None:
     display_cols = [c for c in ["Ticker","Price As Of","Price USD","Trend State","Above SMA 200","Distance SMA 200 %","SMA 50 USD","SMA 200 USD","EMA Bullish","RSI 14","Relative Volume","ATR 14 USD"] if c in filtered]
     def color_state(row):
         above = row.get("Above SMA 200")
-        color = "#d1fae5" if above is True else "#fee2e2" if above is False else "#fef3c7" if row.get("Trend State") == "Insufficient Data" else ""
+        color = "#d1fae5" if pd.notna(above) and bool(above) else "#fee2e2" if pd.notna(above) and not bool(above) else "#fef3c7" if row.get("Trend State") == "Insufficient Data" else ""
         return [f"background-color: {color}"] * len(row) if color else [""] * len(row)
     if filtered.empty:
         st.info("No companies match the selected filters.")
