@@ -111,3 +111,33 @@ class FinvizLocalStore:
                 (ticker.upper(),),
             ).fetchall()
         return pd.DataFrame(rows, columns=["Date", "Open", "High", "Low", "Close", "Volume"])
+
+    def load_technical_metrics(self, tickers: list[str] | None = None) -> pd.DataFrame:
+        """Load locally calculated, source-attributed technical observations."""
+        query = (
+            "SELECT ticker, price_as_of, metrics_json, source_url, source_type "
+            "FROM technical_metrics"
+        )
+        params: tuple[object, ...] = ()
+        if tickers is not None:
+            symbols = list(dict.fromkeys(str(ticker).strip().upper() for ticker in tickers))
+            if not symbols:
+                return pd.DataFrame()
+            placeholders = ",".join("?" for _ in symbols)
+            query += f" WHERE ticker IN ({placeholders})"
+            params = tuple(symbols)
+        query += " ORDER BY ticker, price_as_of"
+        with self._connect() as connection:
+            rows = connection.execute(query, params).fetchall()
+
+        records = []
+        for row in rows:
+            metrics = json.loads(row["metrics_json"])
+            records.append({
+                "Ticker": str(row["ticker"]).upper(),
+                **metrics,
+                "Technical Source URL": row["source_url"],
+                "Technical Source Type": row["source_type"],
+                "Verified At": row["price_as_of"],
+            })
+        return pd.DataFrame(records)
