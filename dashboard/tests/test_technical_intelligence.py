@@ -71,4 +71,3 @@ def test_local_store_loads_universe_history(tmp_path):
 
     assert loaded["Ticker"].unique().tolist() == ["AAA"]
     assert loaded.iloc[0]["Close"] == 11.0
-}
