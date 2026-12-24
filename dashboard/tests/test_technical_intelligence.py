@@ -53,3 +53,20 @@ def test_unusual_activity_detects_volume_spike():
         rows.append({"Ticker":"AAA","Date":day,"Open":100+i*.1,"High":102+i*.1,"Low":99+i*.1,"Close":101+i*.1,"Volume":volume})
     events=detect_unusual_activity(pd.DataFrame(rows))
     assert "Unusual Volume" in events["Signal"].tolist()
+
+
+def test_local_store_loads_universe_history(tmp_path):
+    from services.finviz_store import FinvizLocalStore
+
+    store = FinvizLocalStore(tmp_path / "market.sqlite3")
+    frame = pd.DataFrame([{
+        "Date": pd.Timestamp("2026-12-23"), "Open": 10.0, "High": 12.0,
+        "Low": 9.0, "Close": 11.0, "Volume": 1000.0,
+    }])
+    store.save_ohlcv("AAA", frame, "local-test")
+    store.save_ohlcv("BBB", frame.assign(Close=21.0), "local-test")
+
+    loaded = store.load_ohlcv_universe(["AAA"])
+
+    assert loaded["Ticker"].unique().tolist() == ["AAA"]
+    assert loaded.iloc[0]["Close"] == 11.0
