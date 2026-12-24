@@ -2,7 +2,8 @@ from datetime import date
 import pandas as pd
 
 from services.technical_data_service import (
-    prepare_technical_data, validate_technical_data, technical_coverage,
+    combine_technical_sources, prepare_technical_data,
+    validate_technical_data, technical_coverage,
 )
 
 
@@ -49,3 +50,15 @@ def test_coverage_counts_only_recorded_tickers():
     assert technical_coverage(frame, ["RSKD", "AEHR"]) == {
         "companies": 2, "with_observations": 1, "without_observations": 1
     }
+
+
+
+def test_local_observation_takes_precedence_for_same_ticker_and_date():
+    repository = pd.DataFrame([_row(**{"Price USD": "10.0", "Technical Source Type": "repository"})])
+    local = pd.DataFrame([_row(**{"Price USD": "11.0", "Technical Source Type": "finviz_ohlcv"})])
+
+    result = combine_technical_sources(repository, local)
+
+    assert len(result) == 1
+    assert result.loc[0, "Price USD"] == 11.0
+    assert result.loc[0, "Technical Source Type"] == "finviz_ohlcv"
