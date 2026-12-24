@@ -1,0 +1,68 @@
+# 100-ticker Finviz ingestion
+
+This workflow extends the Finviz Elite integration with resumable, sequential
+historical ingestion for the canonical 100-symbol universe in the repository-root
+`universe.csv`.
+
+## Safety and execution model
+
+- The full-universe operation is explicit: `--all` is required.
+- The universe loader requires exactly 100 unique, syntactically valid ticker symbols.
+- Requests run sequentially through the existing shared Finviz rate limiter.
+- Per-symbol checkpoints are stored in the existing local SQLite database in
+  `ingestion_checkpoints`; no checkpoint or OHLCV data is committed to Git.
+- Successful symbols are skipped on subsequent runs. Failed symbols are skipped
+  unless `--retry-failed` is supplied. `--force` refreshes even successful symbols.
+- A process interrupted while a symbol is marked `running` can safely retry that
+  symbol on the next invocation.
+- OHLCV and derived metrics continue to use the existing Finviz pipeline and local
+  store. Existing repository research ledgers are not modified.
+- Error details are intentionally suppressed in persistent checkpoints to avoid
+  accidentally storing request URLs or credentials.
+
+## Pilot before full ingestion
+
+Run from `dashboard/` with the virtual environment active and
+`FINVIZ_API_TOKEN` configured:
+
+```fish
+# First 5 symbols from the canonical universe
+python scripts/finviz_ingest_universe.py --all --limit 5 --report reports/finviz-pilot-5.csv
+
+# Continue with the next 15; successful symbols from the pilot are skipped
+python scripts/finviz_ingest_universe.py --all --limit 20 --report reports/finviz-pilot-20.csv
+
+# Complete the remaining universe
+python scripts/finviz_ingest_universe.py --all --report reports/finviz-universe-100.csv
+```
+
+The report path is optional and should point to a local, ignored output location.
+Do not commit generated reports or market-data files.
+
+## Recovery and refresh
+
+```fish
+# Retry only symbols that have a failed checkpoint
+python scripts/finviz_ingest_universe.py --all --retry-failed
+
+# Explicitly refresh all 100 symbols, including prior successes
+python scripts/finviz_ingest_universe.py --all --force
+
+# Ingest a small explicitly named diagnostic set
+python scripts/finviz_ingest_universe.py --tickers MSFT NVDA
+```
+
+The command prints per-symbol outcomes and both current-run and cumulative
+checkpoint totals. A non-zero exit code indicates at least one failure in the run.
+
+## Validation
+
+Run the focused tests from `dashboard/`:
+
+```fish
+pytest -q tests/test_finviz_bulk_ingestion.py tests/test_finviz_integration.py
+```
+
+The full 100-symbol run is deliberately not part of automated tests and must be
+started manually after the pilot, data-quality review, and confirmation that the
+local SQLite database has sufficient disk space.
