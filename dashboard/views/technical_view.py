@@ -37,12 +37,12 @@ def _render_scanner(technical: pd.DataFrame) -> None:
     def color_state(row):
         above = row.get("Above SMA 200")
         color = "#d1fae5" if pd.notna(above) and bool(above) else "#fee2e2" if pd.notna(above) and not bool(above) else "#fef3c7" if row.get("Trend State") == "Insufficient Data" else ""
-        return [f"background-color: {color}"] * len(row) if color else [""] * len(row)
+        return [f"background-color: {color}"] * len(row) if color else [""]
     if filtered.empty:
         st.info("No companies match the selected filters.")
     else:
         st.dataframe(filtered[display_cols].style.apply(color_state, axis=1), width="stretch", hide_index=True)
-    st.caption(f"Showing {len(filtered)} of {len(scanner)} companies with observations.")
+    st.caption(f"Showing {len(filtered)} of {len(scanner)} companies with observations. Relative Volume = latest session volume ÷ prior 20-session average volume.")
 
 
 def _render_comparison(history: pd.DataFrame) -> None:
@@ -90,10 +90,13 @@ def _render_chart(history: pd.DataFrame) -> None:
         st.info("No local OHLCV history is available for charting.")
         return
     tickers = sorted(history["Ticker"].unique())
-    ticker = st.selectbox("Company chart", tickers, key="technical_chart_ticker")
+    c1, c2 = st.columns([1, 2])
+    ticker = c1.selectbox("Company chart", tickers, key="technical_chart_ticker")
+    period = c2.selectbox("Chart window", ["3 months","6 months","1 year","2 years","All available"], index=2, key="technical_chart_period")
+    sessions = {"3 months":63,"6 months":126,"1 year":252,"2 years":504,"All available":0}[period]
     data = history[history["Ticker"] == ticker].sort_values("Date")
-    st.plotly_chart(price_technical_figure(history, ticker), width="stretch")
-    st.caption(f"{ticker}: {len(data):,} daily observations · {data['Date'].min()} to {data['Date'].max()}. SMA, EMA, RSI and ATR are calculated from local OHLCV history.")
+    st.plotly_chart(price_technical_figure(history, ticker, sessions=sessions), width="stretch")
+    st.caption(f"{ticker}: displaying {min(len(data), sessions) if sessions else len(data):,} of {len(data):,} daily observations · {data['Date'].min()} to {data['Date'].max()}. Indicators are calculated using all available prior history before applying the chart window.")
 
 
 def render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
