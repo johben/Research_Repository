@@ -86,6 +86,29 @@ def validate_technical_data(frame: pd.DataFrame, as_of: date | None = None, stal
     return issues
 
 
+def combine_technical_sources(repository_frame: pd.DataFrame, local_frame: pd.DataFrame) -> pd.DataFrame:
+    """Combine repository and local observations; local wins on duplicate ticker/date."""
+    if repository_frame.empty:
+        return prepare_technical_data(local_frame)
+    if local_frame.empty:
+        return prepare_technical_data(repository_frame)
+
+    repository = repository_frame.copy()
+    local = local_frame.copy()
+    repository["_Source Priority"] = 0
+    local["_Source Priority"] = 1
+    combined = pd.concat([repository, local], ignore_index=True, sort=False)
+    normalized = prepare_technical_data(combined)
+    normalized["_Source Priority"] = combined["_Source Priority"].to_numpy()
+    normalized = normalized.sort_values(
+        ["Ticker", "Price As Of", "_Source Priority"], na_position="first"
+    )
+    normalized = normalized.drop_duplicates(
+        ["Ticker", "Price As Of"], keep="last"
+    ).drop(columns=["_Source Priority"])
+    return normalized.reset_index(drop=True)
+
+
 def technical_coverage(frame: pd.DataFrame, tickers: list[str]) -> dict[str, int]:
     normalized = prepare_technical_data(frame, tickers)
     recorded = int(normalized["Ticker"].nunique()) if not normalized.empty else 0
