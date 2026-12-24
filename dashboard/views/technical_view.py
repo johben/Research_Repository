@@ -95,8 +95,9 @@ def _render_chart(history: pd.DataFrame) -> None:
     period = c2.selectbox("Chart window", ["3 months","6 months","1 year","2 years","All available"], index=2, key="technical_chart_period")
     sessions = {"3 months":63,"6 months":126,"1 year":252,"2 years":504,"All available":0}[period]
     data = history[history["Ticker"] == ticker].sort_values("Date")
+    visible = data.tail(sessions) if sessions else data
     st.plotly_chart(price_technical_figure(history, ticker, sessions=sessions), width="stretch")
-    st.caption(f"{ticker}: displaying {min(len(data), sessions) if sessions else len(data):,} of {len(data):,} daily observations · {data['Date'].min()} to {data['Date'].max()}. Indicators are calculated using all available prior history before applying the chart window.")
+    st.caption(f"{ticker}: displaying {len(visible):,} of {len(data):,} daily observations · visible range {visible['Date'].min()} to {visible['Date'].max()}. Indicators are calculated using all available prior history before applying the chart window.")
 
 
 def render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
