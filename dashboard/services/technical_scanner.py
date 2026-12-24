@@ -4,7 +4,7 @@ import pandas as pd
 
 
 def build_technical_scanner(metrics: pd.DataFrame) -> pd.DataFrame:
-    """Classify the latest observation without treating missing inputs as bearish."""
+    """Classify the latest observation using SMA 200 as the structural trend anchor."""
     if metrics.empty:
         return pd.DataFrame()
     frame = metrics.copy()
@@ -24,9 +24,9 @@ def build_technical_scanner(metrics: pd.DataFrame) -> pd.DataFrame:
             return "Bullish"
         if above200 and (not above50 or not ema_bull):
             return "Recovery"
-        if not above200 and pd.notna(sma50) and price > sma50:
-            return "Weakening"
-        if not above200 and pd.notna(sma50) and price <= sma50:
+        if not above200:
+            if pd.notna(sma50) and price > sma50:
+                return "Weakening"
             return "Bearish"
         return "Mixed"
 
