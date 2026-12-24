@@ -34,12 +34,22 @@ def performance_figure(performance: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def price_technical_figure(history: pd.DataFrame, ticker: str) -> go.Figure:
-    data = history[history["Ticker"] == ticker].copy().sort_values("Date")
+def price_technical_figure(history: pd.DataFrame, ticker: str, sessions: int = 252) -> go.Figure:
+    """Calculate indicators on full available history, then limit the visible chart window.
+
+    Keeping the pre-window observations for indicator calculation prevents SMA 200
+    (and other rolling indicators) from restarting at the left edge of the chart.
+    Set sessions=0 to display all available observations.
+    """
+    data = history[history["Ticker"] == ticker].copy()
+    if data.empty:
+        return go.Figure()
+    data["Date"] = pd.to_datetime(data["Date"], errors="coerce")
+    data = data.dropna(subset=["Date"]).sort_values("Date").drop_duplicates("Date").reset_index(drop=True)
     for column in ["Open", "High", "Low", "Close", "Volume"]:
         data[column] = pd.to_numeric(data[column], errors="coerce")
     close = data["Close"]
-    high, low, volume = data["High"], data["Low"], data["Volume"]
+    high, low = data["High"], data["Low"]
     data["SMA 50"] = close.rolling(50, min_periods=50).mean()
     data["SMA 200"] = close.rolling(200, min_periods=200).mean()
     data["EMA 8"] = close.ewm(span=8, adjust=False, min_periods=8).mean()
@@ -48,6 +58,10 @@ def price_technical_figure(history: pd.DataFrame, ticker: str) -> go.Figure:
     previous_close = close.shift(1)
     true_range = pd.concat([(high-low), (high-previous_close).abs(), (low-previous_close).abs()], axis=1).max(axis=1)
     data["ATR 14"] = _wilder_average(true_range, period=14)
+
+    if sessions > 0 and len(data) > sessions:
+        data = data.tail(sessions).copy()
+
     fig = make_subplots(rows=4, cols=1, shared_xaxes=True, vertical_spacing=0.035,
         row_heights=[0.52,0.17,0.16,0.15],
         subplot_titles=(f"{ticker} · Price and moving averages","Volume","RSI 14","ATR 14"))
