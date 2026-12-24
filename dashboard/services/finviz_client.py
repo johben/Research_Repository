@@ -23,6 +23,10 @@ class FinvizError(RuntimeError):
     """Sanitized Finviz API error. Authentication values are never included."""
 
 
+class FinvizTickerNotFoundError(FinvizError):
+    """Raised when Finviz explicitly reports that a ticker is not recognized."""
+
+
 class SlidingWindowRateLimiter:
     """Thread-safe rolling-window limiter shared by all Finviz endpoints."""
 
@@ -117,6 +121,13 @@ class FinvizClient:
                 time.sleep(min(2 ** attempt, 8))
                 continue
             if response.status_code != 200:
+                if (
+                    response.status_code == 400
+                    and response.text.strip().casefold() == "ticker not found."
+                ):
+                    raise FinvizTickerNotFoundError(
+                        "Finviz does not recognize the requested ticker."
+                    )
                 raise FinvizError(f"Finviz returned HTTP {response.status_code}.")
             content_type = response.headers.get("Content-Type", "").lower()
             body = response.text.strip()

@@ -4,8 +4,10 @@ import pandas as pd
 import streamlit as st
 
 from models.repository import RepositorySnapshot
+from services.finviz_store import FinvizLocalStore
 from services.technical_data_service import (
-    NUMERIC_COLUMNS, prepare_technical_data, validate_technical_data, technical_coverage,
+    NUMERIC_COLUMNS, combine_technical_sources, prepare_technical_data,
+    validate_technical_data, technical_coverage,
 )
 
 
@@ -25,7 +27,13 @@ def _display_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 def render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> None:
     st.subheader("Technical View")
-    raw = snapshot.table("technical_metrics.csv")
+    repository_raw = snapshot.table("technical_metrics.csv")
+    try:
+        local_raw = FinvizLocalStore().load_technical_metrics(tickers)
+    except Exception as exc:
+        local_raw = pd.DataFrame()
+        st.warning(f"Local Finviz observations could not be loaded: {type(exc).__name__}.")
+    raw = combine_technical_sources(repository_raw, local_raw)
     technical = prepare_technical_data(raw, tickers)
     coverage = technical_coverage(raw, tickers)
     a, b, c = st.columns(3)
@@ -35,8 +43,8 @@ def render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> N
 
     if raw.empty:
         st.info(
-            "No technical observations have been recorded yet. The ledger is ready, "
-            "but prices and indicators will remain N/A until source-backed observations are added."
+            "No technical observations have been recorded yet. The repository ledger and local "
+            "Finviz database are both empty for the current result set."
         )
         st.caption(
             "Planned indicators: price, SMA 20/50/200, EMA 8/21, RSI 14, ATR 14, "
@@ -55,8 +63,9 @@ def render_technical_view(snapshot: RepositorySnapshot, tickers: list[str]) -> N
         return
 
     st.caption(
-        "Point-in-time observations from the repository. This view does not calculate "
-        "indicators, infer signals or treat missing values as zero."
+        "Point-in-time observations from the repository ledger and local Finviz SQLite database. "
+        "Local Finviz observations take precedence when ticker and observation date match. "
+        "This view does not infer trading signals or treat missing values as zero."
     )
     available = [column for column in technical.columns if column in [
         "Ticker", "Price USD", "Price As Of", "SMA 20 USD", "SMA 50 USD",

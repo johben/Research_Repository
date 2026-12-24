@@ -54,6 +54,32 @@ def test_ohlcv_parsing_sorting_and_integrity():
     assert result["Close"].tolist() == [10, 11]
 
 
+def test_client_classifies_exact_ticker_not_found_response():
+    from services.finviz_client import FinvizTickerNotFoundError
+
+    client = FinvizClient(
+        FinvizConfig(token="secret"),
+        session=FakeSession(
+            FakeResponse("Ticker not found.", status_code=400, content_type="text/plain")
+        ),
+    )
+    with pytest.raises(FinvizTickerNotFoundError):
+        client.fetch_ohlcv("VRME")
+
+
+def test_client_keeps_other_http_400_as_generic_error():
+    client = FinvizClient(
+        FinvizConfig(token="secret"),
+        session=FakeSession(
+            FakeResponse("Bad request details", status_code=400, content_type="text/plain")
+        ),
+    )
+    with pytest.raises(FinvizError, match="HTTP 400") as error:
+        client.fetch_ohlcv("VRME")
+    assert "Bad request details" not in str(error.value)
+    assert "secret" not in str(error.value)
+
+
 def test_client_error_does_not_include_token():
     client = FinvizClient(
         FinvizConfig(token="top-secret"),
@@ -62,6 +88,27 @@ def test_client_error_does_not_include_token():
     with pytest.raises(FinvizError) as error:
         client.fetch_screener()
     assert "top-secret" not in str(error.value)
+
+
+def test_store_loads_source_attributed_technical_metrics(tmp_path):
+    store = FinvizLocalStore(tmp_path / "finviz.sqlite3")
+    metrics = {
+        "Price USD": 12.5,
+        "Price As Of": "2026-12-24",
+        "RSI 14": 55.0,
+    }
+    store.save_metrics(
+        "RSKD", metrics,
+        "https://elite.finviz.com/export/stock?t=RSKD&p=d",
+        source_type="finviz_ohlcv",
+    )
+
+    loaded = store.load_technical_metrics(["RSKD"])
+
+    assert loaded.loc[0, "Ticker"] == "RSKD"
+    assert loaded.loc[0, "Price USD"] == 12.5
+    assert loaded.loc[0, "Technical Source Type"] == "finviz_ohlcv"
+    assert loaded.loc[0, "Verified At"] == "2026-12-24"
 
 
 def test_indicators_use_history_and_leave_insufficient_windows_missing():
