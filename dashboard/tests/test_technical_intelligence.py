@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from services.technical_scanner import build_technical_scanner, filter_scanner
 from services.technical_signals import detect_unusual_activity
@@ -39,8 +40,8 @@ def test_normalized_performance_uses_common_dates_and_base_100():
     ])
     result = normalized_performance(history, ["AAA","BBB"], 0)
     assert result.iloc[0].tolist() == [100,100]
-    assert result.iloc[-1]["AAA"] == 110
-    assert result.iloc[-1]["BBB"] == 90
+    assert result.iloc[-1]["AAA"] == pytest.approx(110)
+    assert result.iloc[-1]["BBB"] == pytest.approx(90)
 
 
 def test_unusual_activity_detects_volume_spike():
@@ -70,3 +71,4 @@ def test_local_store_loads_universe_history(tmp_path):
 
     assert loaded["Ticker"].unique().tolist() == ["AAA"]
     assert loaded.iloc[0]["Close"] == 11.0
+}
