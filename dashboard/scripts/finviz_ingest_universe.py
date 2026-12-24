@@ -23,6 +23,7 @@ def main() -> int:
     selection.add_argument("--tickers", nargs="+", help="Ingest only explicitly supplied ticker symbols.")
     parser.add_argument("--limit", type=int, help="Process only the first N symbols (useful for pilot runs).")
     parser.add_argument("--retry-failed", action="store_true", help="Retry symbols with a previous failed checkpoint.")
+    parser.add_argument("--retry-unavailable", action="store_true", help="Retry symbols previously not recognized by Finviz.")
     parser.add_argument("--force", action="store_true", help="Refresh even symbols already marked successful.")
     parser.add_argument("--report", type=Path, help="Optional CSV path for this run's outcome report.")
     args = parser.parse_args()
@@ -50,22 +51,24 @@ def main() -> int:
         results = ingestion.run(
             tickers,
             retry_failed=args.retry_failed,
+            retry_unavailable=args.retry_unavailable,
             force=args.force,
             limit=args.limit,
             on_result=report_result,
         )
         summary = ingestion.summary()
         run_failures = sum(result["status"] == "failed" for result in results)
+        run_unavailable = sum(result["status"] == "unavailable" for result in results)
         print(
             "Run summary: "
             f"{sum(result['status'] == 'success' for result in results)} succeeded, "
             f"{sum(result['status'] == 'skipped' for result in results)} skipped, "
-            f"{run_failures} failed."
+            f"{run_unavailable} unavailable, {run_failures} failed."
         )
         print(
             "Checkpoint totals: "
-            f"{summary['success']} successful, {summary['failed']} failed, "
-            f"{summary['running']} running."
+            f"{summary['success']} successful, {summary['unavailable']} unavailable, "
+            f"{summary['failed']} failed, {summary['running']} running."
         )
 
         if args.report:
