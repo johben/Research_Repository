@@ -35,8 +35,8 @@ def _render_scanner(technical: pd.DataFrame) -> None:
     st.caption("Green = price above SMA 200; this is a descriptive trend condition, not a buy signal.")
     display_cols = [c for c in ["Ticker","Price As Of","Price USD","Trend State","Above SMA 200","Distance SMA 200 %","SMA 50 USD","SMA 200 USD","EMA Bullish","RSI 14","Relative Volume","ATR 14 USD"] if c in filtered]
     def color_state(row):
-        state = row.get("Trend State")
-        color = "#d1fae5" if state == "Bullish" else "#fef3c7" if state == "Recovery" else "#fee2e2" if state == "Bearish" else ""
+        above = row.get("Above SMA 200")
+        color = "#d1fae5" if above is True else "#fee2e2" if above is False else "#fef3c7" if row.get("Trend State") == "Insufficient Data" else ""
         return [f"background-color: {color}"] * len(row) if color else [""] * len(row)
     if filtered.empty:
         st.info("No companies match the selected filters.")
