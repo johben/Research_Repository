@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+
+def normalized_performance(history: pd.DataFrame, tickers: list[str], sessions: int = 252) -> pd.DataFrame:
+    """Rebase each selected close series to 100 at its first shared date."""
+    if history.empty or not tickers:
+        return pd.DataFrame()
+    frame = history[history["Ticker"].isin(tickers)].copy()
+    frame["Date"] = pd.to_datetime(frame["Date"], errors="coerce")
+    frame["Close"] = pd.to_numeric(frame["Close"], errors="coerce")
+    frame = frame.dropna(subset=["Date", "Close"]).sort_values(["Date", "Ticker"])
+    dates = sorted(frame["Date"].unique())
+    if sessions > 0 and len(dates) > sessions:
+        frame = frame[frame["Date"].isin(dates[-sessions:])]
+    pivot = frame.pivot_table(index="Date", columns="Ticker", values="Close", aggfunc="last").sort_index()
+    # Use the common date range to avoid comparing different starting dates.
+    pivot = pivot.dropna(axis=0, how="any")
+    if pivot.empty:
+        return pd.DataFrame()
+    return pivot.divide(pivot.iloc[0]).multiply(100)
+
+
+def performance_figure(performance: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    for ticker in performance.columns:
+        fig.add_trace(go.Scatter(x=performance.index, y=performance[ticker], mode="lines", name=str(ticker)))
+    fig.add_hline(y=100, line_dash="dot", line_color="gray")
+    fig.update_layout(title="Relative performance (base 100)", xaxis_title="Date", yaxis_title="Indexed close", hovermode="x unified", legend_title="Ticker")
+    return fig
+
+
+def price_technical_figure(history: pd.DataFrame, ticker: str) -> go.Figure:
+    data = history[history["Ticker"] == ticker].copy().sort_values("Date")
+    for column in ["Open", "High", "Low", "Close", "Volume"]:
+        data[column] = pd.to_numeric(data[column], errors="coerce")
+    close = data["Close"]
+    data["SMA 50"] = close.rolling(50, min_periods=50).mean()
+    data["SMA 200"] = close.rolling(200, min_periods=200).mean()
+    data["EMA 8"] = close.ewm(span=8, adjust=False, min_periods=8).mean()
+    data["EMA 21"] = close.ewm(span=21, adjust=False, min_periods=21).mean()
+    delta = close.diff()
+    gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False, min_periods=14).mean()
+    rs = gain / loss.replace(0, float("nan"))
+    data["RSI 14"] = (100 - 100/(1+rs)).mask((loss == 0) & (gain > 0), 100).mask((loss == 0) & (gain == 0), 50)
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.62,0.20,0.18], subplot_titles=(f"{ticker} · Price and moving averages","Volume","RSI 14"))
+    fig.add_trace(go.Candlestick(x=data["Date"], open=data["Open"], high=data["High"], low=data["Low"], close=data["Close"], name="OHLC"), row=1,col=1)
+    for column in ["SMA 50","SMA 200","EMA 8","EMA 21"]:
+        fig.add_trace(go.Scatter(x=data["Date"], y=data[column], mode="lines", name=column), row=1,col=1)
+    fig.add_trace(go.Bar(x=data["Date"], y=data["Volume"], name="Volume"), row=2,col=1)
+    fig.add_trace(go.Scatter(x=data["Date"], y=data["RSI 14"], mode="lines", name="RSI 14"), row=3,col=1)
+    fig.add_hline(y=70, line_dash="dot", line_color="gray", row=3,col=1)
+    fig.add_hline(y=30, line_dash="dot", line_color="gray", row=3,col=1)
+    fig.update_layout(height=850, xaxis_rangeslider_visible=False, hovermode="x unified", legend_orientation="h")
+    return fig
