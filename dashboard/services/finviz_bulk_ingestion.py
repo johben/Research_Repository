@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
+from services.finviz_client import FinvizTickerNotFoundError
 from services.finviz_pipeline import FinvizPipeline
 
 
@@ -58,23 +59,51 @@ class FinvizBulkIngestion:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @staticmethod
+    def _checkpoint_table_sql(table_name: str = "ingestion_checkpoints") -> str:
+        return f"""
+            CREATE TABLE {table_name} (
+                ticker TEXT PRIMARY KEY,
+                status TEXT NOT NULL CHECK(status IN ('running', 'success', 'failed', 'unavailable')),
+                attempts INTEGER NOT NULL DEFAULT 0,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                history_rows INTEGER,
+                first_date TEXT,
+                last_date TEXT,
+                error_type TEXT,
+                error_message TEXT
+            )
+        """
+
     def _initialize(self) -> None:
         with self._connect() as connection:
+            existing = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ingestion_checkpoints'"
+            ).fetchone()
+            if existing is None:
+                connection.execute(self._checkpoint_table_sql())
+                return
+
+            schema_sql = str(existing["sql"] or "").casefold()
+            if "'unavailable'" in schema_sql:
+                return
+
+            # Rebuild only the checkpoint table; preserve all existing rows and metadata.
+            connection.execute(self._checkpoint_table_sql("ingestion_checkpoints_new"))
             connection.execute(
                 """
-                CREATE TABLE IF NOT EXISTS ingestion_checkpoints (
-                    ticker TEXT PRIMARY KEY,
-                    status TEXT NOT NULL CHECK(status IN ('running', 'success', 'failed')),
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    started_at TEXT NOT NULL,
-                    completed_at TEXT,
-                    history_rows INTEGER,
-                    first_date TEXT,
-                    last_date TEXT,
-                    error_type TEXT,
-                    error_message TEXT
-                )
+                INSERT INTO ingestion_checkpoints_new
+                    (ticker, status, attempts, started_at, completed_at, history_rows,
+                     first_date, last_date, error_type, error_message)
+                SELECT ticker, status, attempts, started_at, completed_at, history_rows,
+                       first_date, last_date, error_type, error_message
+                FROM ingestion_checkpoints
                 """
+            )
+            connection.execute("DROP TABLE ingestion_checkpoints")
+            connection.execute(
+                "ALTER TABLE ingestion_checkpoints_new RENAME TO ingestion_checkpoints"
             )
 
     def checkpoint(self, ticker: str) -> dict[str, object] | None:
@@ -135,11 +164,25 @@ class FinvizBulkIngestion:
                 (datetime.now(timezone.utc).isoformat(), type(error).__name__, ticker.upper()),
             )
 
+    def _mark_unavailable(self, ticker: str, error: Exception) -> None:
+        # Do not persist the provider response body or request details.
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE ingestion_checkpoints
+                SET status = 'unavailable', completed_at = ?, error_type = ?,
+                    error_message = 'Provider does not recognize this ticker.'
+                WHERE ticker = ?
+                """,
+                (datetime.now(timezone.utc).isoformat(), type(error).__name__, ticker.upper()),
+            )
+
     def run(
         self,
         tickers: Iterable[str],
         *,
         retry_failed: bool = False,
+        retry_unavailable: bool = False,
         force: bool = False,
         limit: int | None = None,
         on_result: Callable[[dict[str, object]], None] | None = None,
@@ -166,6 +209,12 @@ class FinvizBulkIngestion:
                 if on_result:
                     on_result(result)
                 continue
+            if prior and prior["status"] == "unavailable" and not (retry_unavailable or force):
+                result = {"ticker": ticker, "status": "skipped", "reason": "previously_unavailable"}
+                results.append(result)
+                if on_result:
+                    on_result(result)
+                continue
 
             self._mark_running(ticker)
             try:
@@ -181,6 +230,9 @@ class FinvizBulkIngestion:
                 }
                 self._mark_success(ticker, result)
                 outcome = {"ticker": ticker, "status": "success", "history_rows": result["history_rows"]}
+            except FinvizTickerNotFoundError as exc:
+                self._mark_unavailable(ticker, exc)
+                outcome = {"ticker": ticker, "status": "unavailable", "error_type": type(exc).__name__}
             except Exception as exc:
                 self._mark_failed(ticker, exc)
                 outcome = {"ticker": ticker, "status": "failed", "error_type": type(exc).__name__}
@@ -194,6 +246,6 @@ class FinvizBulkIngestion:
             rows = connection.execute(
                 "SELECT status, COUNT(*) AS total FROM ingestion_checkpoints GROUP BY status"
             ).fetchall()
-        counts = {"running": 0, "success": 0, "failed": 0}
+        counts = {"running": 0, "success": 0, "failed": 0, "unavailable": 0}
         counts.update({str(row["status"]): int(row["total"]) for row in rows})
         return counts
