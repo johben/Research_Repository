@@ -8,7 +8,7 @@ historical ingestion for the canonical 100-symbol universe in the repository-roo
 
 - The full-universe operation is explicit: `--all` is required.
 - The universe loader requires exactly 100 unique, syntactically valid ticker symbols.
-- Requests run sequentially through the existing shared Finviz rate limiter.
+- Requests run sequentially through the existing shared Finviz rate limiter. Run only one ingestion process at a time because the limiter is process-local.
 - Per-symbol checkpoints are stored in the existing local SQLite database in
   `ingestion_checkpoints`; no checkpoint or OHLCV data is committed to Git.
 - Successful symbols are skipped on subsequent runs. Failed symbols are skipped
@@ -27,16 +27,16 @@ Run from `dashboard/` with the virtual environment active and
 
 ```fish
 # First 5 symbols from the canonical universe
-python scripts/finviz_ingest_universe.py --all --limit 5 --report reports/finviz-pilot-5.csv
+python scripts/finviz_ingest_universe.py --all --limit 5 --report /tmp/finviz-pilot-5.csv
 
 # Continue with the next 15; successful symbols from the pilot are skipped
-python scripts/finviz_ingest_universe.py --all --limit 20 --report reports/finviz-pilot-20.csv
+python scripts/finviz_ingest_universe.py --all --limit 20 --report /tmp/finviz-pilot-20.csv
 
 # Complete the remaining universe
-python scripts/finviz_ingest_universe.py --all --report reports/finviz-universe-100.csv
+python scripts/finviz_ingest_universe.py --all --report /tmp/finviz-universe-100.csv
 ```
 
-The report path is optional and should point to a local, ignored output location.
+The report path is optional. The examples write to `/tmp` so generated reports stay outside the Git working tree.
 Do not commit generated reports or market-data files.
 
 ## Recovery and refresh
