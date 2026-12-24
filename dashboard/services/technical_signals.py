@@ -19,11 +19,11 @@ def detect_unusual_activity(history: pd.DataFrame, lookback_sessions: int = 20) 
         ema8 = close.ewm(span=8, adjust=False, min_periods=8).mean()
         ema21 = close.ewm(span=21, adjust=False, min_periods=21).mean()
         prior_volume = volume.shift(1).rolling(20, min_periods=20).mean()
-        relative_volume = volume / prior_volume.replace(0, pd.NA)
+        relative_volume = volume / prior_volume.replace(0, float("nan"))
         previous_close = close.shift(1)
         true_range = pd.concat([(high-low), (high-previous_close).abs(), (low-previous_close).abs()], axis=1).max(axis=1)
         atr = true_range.ewm(alpha=1/14, adjust=False, min_periods=14).mean()
-        atr_pct = atr / close.replace(0, pd.NA) * 100
+        atr_pct = atr / close.replace(0, float("nan")) * 100
         atr_baseline = atr_pct.shift(1).rolling(20, min_periods=20).median()
 
         start = max(1, len(data) - lookback_sessions)
